@@ -31,8 +31,16 @@ PLAYER_X = int(SCREEN_WIDTH * 0.2)  # 57, fixed
 PLAYER_WIDTH = 34
 PLAYER_HEIGHT = 24
 PIPE_WIDTH = 52
+PIPE_HEIGHT = 320
 GROUND_Y = SCREEN_HEIGHT * 0.79  # 404.48
 PLACEHOLDER_PIPE = (SCREEN_WIDTH, 0.0, SCREEN_HEIGHT)
+
+# Vertical velocity is an integer in [-9, 10]: a flap sets it to -9, gravity adds 1
+# per frame up to 10. (The environment defines PLAYER_MIN_VEL_Y = -8 but never uses it.)
+VY_MIN, VY_MAX = -9, 10
+# Gap top edge is one of these 8 values (gap bottom = top + pipe_gap), so the
+# difference between two consecutive gap centres is a multiple of 10 in [-70, 70].
+GAP_TOPS = tuple(range(100, 171, 10))
 
 # Rewards given by the environment. They overwrite each other, they are not summed.
 R_ALIVE, R_PIPE, R_DEATH, R_CEILING = 0.1, 1.0, -1.0, -0.5
@@ -57,7 +65,14 @@ class Features:
     gap_bottom: float  # target gap, bottom edge
 
     def as_array(self) -> np.ndarray:
-        return np.array([self.dx, self.dy, self.vy, self.dy2], dtype=np.float64)
+        """[dx, dy, vy, dy2, next_visible].
+
+        next_visible is included because dy2 = 0 is ambiguous: it is also the real
+        value when two consecutive gaps have the same height (1 pipe in 8).
+        """
+        return np.array(
+            [self.dx, self.dy, self.vy, self.dy2, float(self.next_visible)], dtype=np.float64
+        )
 
 
 def _pipes(obs: np.ndarray) -> list[tuple[float, float, float]]:
@@ -137,13 +152,25 @@ class RewardWrapper(gym.Wrapper):
     pbrs    : default + potential-based shaping F = gamma * Phi(s') - Phi(s),
               Phi(s) = -w * |dy| / SCREEN_HEIGHT, and Phi = 0 in terminal states
               (Ng, Harada and Russell, 1999). This does not change the optimal policy.
-    The original reward is kept in info["env_reward"].
+    The original reward is kept in info["env_reward"] for every reward type, so
+    logs can always report the return under the environment's own reward.
+
+    Notes on pbrs:
+    - gamma must be the agent's discount factor, otherwise the policy guarantee is lost.
+    - With w = 1 the shaping term is tiny (median |F| ~ 0.008 against +0.1 for staying
+      alive), so w has to be chosen in the pilot (e.g. 10-30) or swept.
+    - Because Phi <= 0 and Phi(terminal) = 0, the shaping term on the death step is
+      -Phi(s) = +w|dy|/512: dying far from the gap is penalised less. The shaped return
+      is still G - Phi(s0), so the optimal policy is unchanged, but early learning can
+      look odd. Truncation (score limit) does not reset Phi.
     """
 
-    def __init__(self, env, reward_type="default", gamma=0.99, shaping_weight=1.0):
+    def __init__(self, env, reward_type="default", gamma=None, shaping_weight=1.0):
         super().__init__(env)
         if reward_type not in REWARD_TYPES:
             raise ValueError(f"reward_type must be one of {REWARD_TYPES}")
+        if reward_type == "pbrs" and gamma is None:
+            raise ValueError("pbrs needs gamma: pass the agent's discount factor")
         self.reward_type = reward_type
         self.gamma = gamma
         self.w = shaping_weight
@@ -197,7 +224,7 @@ def make_env(
     score_limit: int | None = None,
     pipe_gap: int = 100,
     reward_type: str = "default",
-    gamma: float = 0.99,
+    gamma: float | None = None,
     shaping_weight: float = 1.0,
     render_mode: str | None = None,
 ) -> gym.Env:
@@ -205,6 +232,8 @@ def make_env(
 
     use_lidar=False also switches off the hidden -0.5 "too close" penalty of the LIDAR mode.
     score_limit ends the episode with truncated=True (not terminated) when reached.
+    gamma is only used by reward_type="pbrs" and must be the agent's discount factor:
+    train.py passes the same --gamma value to both.
     """
     env = gym.make(
         "FlappyBird-v0",
@@ -217,6 +246,6 @@ def make_env(
     )
     env = RawObservation(env)
     env = EpisodeInfo(env)
-    if reward_type != "default":
-        env = RewardWrapper(env, reward_type, gamma, shaping_weight)
+    # Always applied (also for "default") so that info["env_reward"] exists in every run.
+    env = RewardWrapper(env, reward_type, gamma, shaping_weight)
     return env

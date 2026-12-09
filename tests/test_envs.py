@@ -59,7 +59,29 @@ def test_score_limit_truncates():
     print("score limit gives truncated=True, terminated=False")
 
 
+def test_reward_wrapper():
+    # env_reward is logged for every reward type, including the default one
+    for reward_type, gamma in (("default", None), ("sparse", None), ("pbrs", 0.99)):
+        env = make_env(reward_type=reward_type, gamma=gamma)
+        obs, _ = env.reset(seed=0)
+        _, reward, _, _, info = env.step(0)
+        assert "env_reward" in info, reward_type
+        if reward_type == "default":
+            assert reward == info["env_reward"]
+    # pbrs refuses to run without the agent's gamma
+    try:
+        make_env(reward_type="pbrs")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("pbrs without gamma should raise")
+    # the feature vector carries the next_visible flag
+    assert features(obs).as_array().shape == (5,)
+    print("reward wrapper and feature vector checks passed")
+
+
 if __name__ == "__main__":
     test_target_switches_only_after_the_pipe_is_passed()
     test_death_causes_are_known()
     test_score_limit_truncates()
+    test_reward_wrapper()
