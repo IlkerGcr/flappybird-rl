@@ -39,8 +39,8 @@ _TODO: early, middle and final stages of training._
 Requires Python 3.13 (other recent versions may work).
 
 ```bash
-git clone https://github.com/IlkerGcr/flappy-bird-rl.git
-cd flappy-bird-rl
+git clone https://github.com/IlkerGcr/flappybird-rl.git
+cd flappybird-rl
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
