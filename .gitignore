@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Training outputs that are too large or too many for git.
+# Small summaries (config.json, eval JSON, figures) go in results/ and are committed.
+runs/
+*.pt
+*.npy
+*.pkl
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
