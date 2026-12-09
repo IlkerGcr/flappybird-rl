@@ -46,7 +46,35 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-_TODO: training and evaluation commands._
+**Train** one agent with one seed (the budget is in environment steps):
+
+```bash
+python -m src.train --agent random --seed 0 --budget 200000
+python -m src.train --agent random --help        # shared and agent-specific options
+```
+
+This writes `runs/<run name>/`: `config.json`, `episodes.csv` (one row per
+episode), `evals.csv` (greedy evaluation on the validation seeds every
+`--eval-every` steps), `checkpoints/` and `summary.json`.
+
+**Evaluate** a trained run greedily on the 100 test seeds (same seeds for every agent):
+
+```bash
+python -m src.evaluate --run runs/random_s0 --split test --score-limit 200
+python -m src.evaluate --run runs/random_s0 --split test --pipe-gap 90   # generalisation
+```
+
+The summary goes to `results/eval/*.json`.
+
+**Tests**
+
+```bash
+python -m tests.test_envs
+python -m tests.test_ground_truth
+python -m tests.test_pipeline
+```
+
+_TODO: one command that runs every experiment (`src/run_all.py`)._
 
 ## 10. Conclusion and limitations
 _TODO_
