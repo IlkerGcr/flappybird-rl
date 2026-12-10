@@ -2,7 +2,7 @@
 
 **CMP4501 Introduction to Artificial Intelligence and Expert Systems · Fall 2026
 
-İlker Göçer (2364087) · Mehmet Taha Doğan (2200299) · İbrahim Umut Üstündağ
+  Hüseyin İlker Göçer (2364087) · Mehmet Taha Doğan (2200299) · İbrahim Umut Üstündağ
 
 >  This README will become the project report.
 
