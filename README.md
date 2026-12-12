@@ -139,7 +139,7 @@ $$Q(s,a) = w_a^\top f(s)$$
 
 After each transition $(s, a, r, s')$, with $d = 1$ if the bird died and 0 otherwise:
 
-$$\delta = r + \gamma\,(1 - d)\,\max_{a'} Q(s', a') - Q(s, a), \qquad w_a \leftarrow w_a + \alpha_t\,\delta\,f(s)$$
+$$\delta = r + \gamma (1 - d) \max_{a'} Q(s', a') - Q(s, a), \qquad w_a \leftarrow w_a + \alpha_t \delta f(s)$$
 
 $w_a$ is the weight vector of action $a$, $\delta$ the TD error and $\alpha_t$ the learning rate. The
 feature vector contains products, because flapping or not depends on combinations of position and velocity:
@@ -155,7 +155,7 @@ $\alpha_t = \alpha_0 \frac{K}{K + t}$, with $\alpha_0 = 0.01$ and $K = 100{,}000
 function with a neural network that finds useful combinations itself. It gets only the five basic features.
 For a batch of stored transitions it minimises
 
-$$L(\theta) = \text{Huber}\big(y - Q(s, a; \theta)\big), \qquad y = r + \gamma\,(1 - d)\,\max_{a'} Q(s', a'; \theta^-)$$
+$$L(\theta) = \text{Huber}\big(y - Q(s, a; \theta)\big), \qquad y = r + \gamma (1 - d) \max_{a'} Q(s', a'; \theta^-)$$
 
 Two additions keep the learning stable:
 
