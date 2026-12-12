@@ -51,7 +51,7 @@ footer{background:var(--ink);color:#fff}footer a{color:#9fe3ea}
   <div>
     <h1>Teaching a bird not to flap too late</h1>
     <p>We wrote reinforcement learning agents from scratch and let them learn Flappy Bird. Our DQN passes 298 pipes
-    on average, a hand-written rule 30. Almost every death that is left has one cause: a flap in the last frames before the bird leaves a pipe.</p>
+    on average, a hand-written rule 30. Most of the deaths that are left have one cause: a flap in the last three frames before the bird leaves a pipe.</p>
     <p class="small" style="color:var(--ink)">Hüseyin İlker Göçer · Mehmet Taha Doğan · İbrahim Umut Üstündağ<br>CMP4501, Bahçeşehir University, Fall 2026, Group 10</p>
     <div class="links"><a href="https://github.com/IlkerGcr/flappybird-rl#readme">Read the full report</a><a href="https://github.com/IlkerGcr/flappybird-rl">Code</a></div>
   </div>
@@ -83,7 +83,7 @@ footer{background:var(--ink);color:#fff}footer a{color:#9fe3ea}
       <input id="k" type="range" min="1" max="9" value="2">
       <p id="verdict" aria-live="polite"></p>
       <p class="small">Computed with the game's physics for one typical case: next gap 60 px lower, flap 20 px below the gap centre, next pipe 16 frames away.</p>
-      <p>In our validation games DQN died at 38 % of these low gaps when it had flapped in the last 3 frames. After a flap 7 or more frames before the exit, it never died.</p>
+      <p>We tested this with our trained agents. When only the fatal late flaps are taken away, DQN passes 441 pipes instead of 298, and linear Q-learning 312 instead of 122.</p>
     </div>
     <div class="panel"><svg id="sim" height="360" role="img" aria-label="Path of the bird between two pipes"></svg></div>
   </div>
@@ -114,7 +114,7 @@ footer{background:var(--ink);color:#fff}footer a{color:#9fe3ea}
 <section class="band"><div class="in">
   <h2>Fast to learn, hard to keep</h2>
   <p>Both methods overtake the heuristic early, but the score never settles. One flap at the wrong moment ends a game, and a small update is enough to
-  shift it. We keep the checkpoint with the best score on separate validation games. The last checkpoint of DQN reaches only 103 pipes.</p>
+  shift it. We keep the checkpoint with the best score on separate validation games. The last checkpoint of DQN reaches only 103 pipes; the average of its last 15 checkpoints reaches 224.</p>
   <figure><img class="fig" src="results/figures/learning_curves.png" loading="lazy" alt="Validation score during training"></figure>
   <h2 style="margin-top:56px">Narrower gaps break the learned policies</h2>
   <div class="two">

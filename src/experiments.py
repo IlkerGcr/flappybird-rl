@@ -55,6 +55,7 @@ ABLATIONS = [
     # E9: features
     Config(LINEAR, "raw", ("--features", "raw"), "raw 12 observations"),
     Config(DQN, "raw", ("--inputs", "raw"), "raw 12 observations"),
+    Config(DQN, "raw1M", ("--inputs", "raw"), "raw, 1M steps", budget=1_000_000),
     # Follow-up of the failure analysis (E12): see exit time and next gap together
     Config(LINEAR, "exit", ("--features", "derived_exit"), "dx × dy2 features"),
     # E3: epsilon schedule, E4: probability of a flap on exploring steps
@@ -78,7 +79,9 @@ ABLATIONS = [
     Config(LINEAR, "abs_pbrs30", ("--features", "derived_abs", "--reward", "pbrs",
                                   "--shaping-weight", "30"), "abs(dy) feature, shaping, w = 30"),
     Config(DQN, "sparse", ("--reward", "sparse"), "sparse reward"),
+    Config(DQN, "pbrs1", ("--reward", "pbrs", "--shaping-weight", "1"), "shaping, w = 1"),
     Config(DQN, "pbrs10", ("--reward", "pbrs", "--shaping-weight", "10"), "shaping, w = 10"),
+    Config(DQN, "pbrs30", ("--reward", "pbrs", "--shaping-weight", "30"), "shaping, w = 30"),
     # E8: discount
     Config(LINEAR, "gamma0.95", ("--gamma", "0.95"), "γ = 0.95"),
     Config(LINEAR, "gamma0.9", ("--gamma", "0.9"), "γ = 0.9"),
@@ -99,11 +102,11 @@ ABLATION_GROUPS = [
                       "linear_q_pbrs30", "linear_q_abs", "linear_q_abs_pbrs10",
                       "linear_q_abs_pbrs30")),
     ("E8", "Discount", ("linear_q", "linear_q_gamma0.95", "linear_q_gamma0.9")),
-    ("E9", "Features", ("dqn", "dqn_raw")),
+    ("E9", "Features", ("dqn", "dqn_raw", "dqn_raw1M")),
     ("E3", "ε schedule", ("dqn", "dqn_eps0.1")),
     ("E4", "Exploring flaps", ("dqn", "dqn_pflap0.5")),
     ("E5", "Learning rate", ("dqn", "dqn_constlr")),
-    ("E7", "Reward", ("dqn", "dqn_sparse", "dqn_pbrs10")),
+    ("E7", "Reward", ("dqn", "dqn_sparse", "dqn_pbrs1", "dqn_pbrs10", "dqn_pbrs30")),
     ("E8", "Discount", ("dqn", "dqn_gamma0.95", "dqn_gamma0.9")),
     ("E10", "Target network", ("dqn", "dqn_notarget")),
     ("E10", "Replay buffer", ("dqn", "dqn_buffer1k")),

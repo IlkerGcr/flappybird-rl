@@ -65,6 +65,10 @@ class PlannerAgent(BaseAgent):
     name = "planner"
 
     def act(self, obs: np.ndarray, explore: bool = True) -> int:
+        return self.search(obs)[0]
+
+    def search(self, obs: np.ndarray) -> tuple[int, bool]:
+        """(action to play, can the bird still pass every pipe on the screen?)"""
         pipes = [p for p in _pipes(obs) if not _is_placeholder(p)]
         n_frames = horizon(pipes)
         limits = corridor(pipes, n_frames)
@@ -93,4 +97,4 @@ class PlannerAgent(BaseAgent):
             return None
 
         action = survives(0, float(obs[9]), float(obs[10]), None)
-        return deepest[1] if action is None else action
+        return (deepest[1], False) if action is None else (action, True)

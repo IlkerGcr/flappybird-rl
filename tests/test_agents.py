@@ -13,6 +13,7 @@ from src.agents.heuristic import FLAP_HEIGHT, HeuristicAgent
 from src.agents.linear_q import FEATURE_SETS, LinearQAgent
 from src.agents.planner import PlannerAgent, corridor, move
 from src.envs import _is_placeholder, _pipes, make_env
+from src.fatal_decisions import after, hits_pipe
 
 
 def observations(n=300):
@@ -109,6 +110,30 @@ def test_planner():
     print("planner: physics matches the environment, no deaths in 5 episodes of 30 pipes")
 
 
+def test_fatal_decisions():
+    """The analysis predicts the next frame and the crashes into a pipe like the environment."""
+    env = make_env()
+    rng = np.random.default_rng(0)
+    compared = crashes = 0
+    for seed in range(60):
+        obs, _ = env.reset(seed=seed)
+        agent, died = HeuristicAgent(), False
+        while not died:
+            action = agent.act(obs) if rng.random() < 0.9 else int(rng.random() < 0.1)
+            predicted = after(obs, action)
+            obs, _, died, _, info = env.step(action)
+            if died and info["death_cause"] == "ground":
+                continue
+            assert hits_pipe(predicted) == died
+            crashes += died
+            if not died and np.array_equal(predicted[[1, 4, 7]], obs[[1, 4, 7]]):
+                assert np.allclose(predicted[:11], obs[:11])  # no pipe appeared or left
+                compared += 1
+    env.close()
+    assert compared > 1000 and crashes > 20
+    print(f"fatal decisions: {compared} predicted frames and {crashes} crashes match")
+
+
 def test_replay_buffer():
     buf = ReplayBuffer(5, 1)
     for i in range(8):
@@ -177,6 +202,7 @@ if __name__ == "__main__":
     test_linear_q_update()
     test_learning_rate_schedule()
     test_planner()
+    test_fatal_decisions()
     test_replay_buffer()
     test_dqn_targets()
     test_runs_are_reproducible()

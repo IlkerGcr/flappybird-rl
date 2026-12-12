@@ -62,7 +62,7 @@ class Results:
                 file = root / "runs" / f"{name}.json"
                 if file.exists():
                     self.runs[key, seed] = json.loads(file.read_text())
-                for ckpt in ("best", "final"):
+                for ckpt in ("best", "final", "mean15"):
                     for gap in TEST_GAPS:
                         file = root / "eval" / f"{name}__{ckpt}__test__gap{gap}.json"
                         if file.exists():
@@ -102,6 +102,17 @@ def pm(values: np.ndarray, digits: int = 1) -> str:
     if len(values) == 1:  # deterministic agent, one run
         return f"{values[0]:.{digits}f}"
     return f"{values.mean():.{digits}f}\u00a0±\u00a0{std(values):.{digits}f}"  # does not wrap
+
+
+def difference(values: np.ndarray, ref: np.ndarray) -> str:
+    """Mean paired difference and its 95 % confidence interval (Student t)."""
+    d = values - ref
+    t = {2: 12.706, 3: 4.303, 4: 3.182, 5: 2.776}.get(len(d))
+    if t is None:
+        return f"{d.mean():+.0f}"
+    half = t * std(d) / np.sqrt(len(d))
+    text = f"{d.mean():+.0f} [{d.mean() - half:+.0f}, {d.mean() + half:+.0f}]"
+    return f"**{text}**" if abs(d.mean()) > half else text
 
 
 def steps_to(curve: dict, threshold: float) -> int | None:
@@ -240,7 +251,7 @@ def ablations(r: Results) -> None:
         for y, (_, key) in enumerate(entries):
             v = r.metric(key, score)
             color = COLORS[agent]
-            ax.plot([max(0, v.mean() - std(v)), v.mean() + std(v)], [y, y], color=color, lw=2, alpha=0.45)
+            ax.plot([max(0, v.mean() - std(v)), min(TEST_SCORE_LIMIT, v.mean() + std(v))], [y, y], color=color, lw=2, alpha=0.45)
             ax.plot(v, np.full(len(v), y), "o", ms=3.5, color=color, alpha=0.5, mew=0)
             ax.plot(v.mean(), y, "o", ms=8, color=color, mec=SURFACE, mew=1.5)
         reference_line_x = ref.mean()
@@ -397,9 +408,9 @@ def main_table(r: Results, agents) -> list[str]:
     out = ["## Main comparison (E1)", "",
            f"Test seeds, pipe gap 100, score limit {TEST_SCORE_LIMIT}. Mean ± std over training seeds.", "",
            f"| Agent | Pipes passed | Median | Games with ≥ {SUCCESS} pipes (%) | Games at the limit (%) | "
-           "Deaths per 100 pipes | Pipes passed, last checkpoint | "
+           "Deaths per 100 pipes | Last checkpoint: pipes | Last 15 averaged: pipes | "
            f"Steps to {THRESHOLD} pipes | Training time (s) |",
-           "|---|---|---|---|---|---|---|---|---|"]
+           "|---|---|---|---|---|---|---|---|---|---|"]
     for a in agents:
         to = [steps_to(r.runs[a, s]["validation"], THRESHOLD) for s in r.seeds(a)]
         reached = [t for t in to if t is not None]
@@ -412,23 +423,39 @@ def main_table(r: Results, agents) -> list[str]:
             f"{pm(r.metric(a, lambda e: e['summary']['median_score']), 0)} | "
             f"{pm(100 * r.metric(a, success), 0)} | "
             f"{pm(100 * r.metric(a, lambda e: e['summary']['cap_rate']), 0)} | "
-            f"{pm(hazard, 2)} | {pm(r.metric(a, score, 'final'), 0)} | {steps} | "
+            f"{pm(hazard, 2)} | {pm(r.metric(a, score, 'final'), 0)} | "
+            f"{pm(v, 0) if len(v := r.metric(a, score, 'mean15')) else '–'} | {steps} | "
             f"{f'{seconds.mean():.0f}' if a in LEARNING else '–'} |")
+    return out
+
+
+def more_table(r: Results, agents) -> list[str]:
+    out = ["", "## More metrics (E1)", "", "Per test game (best checkpoint), and over the whole training run.", "",
+           "| Agent | Return per game (environment reward) | Frames per game | Training games | "
+           "Deaths during training |", "|---|---|---|---|---|"]
+    for a in agents:
+        runs = [r.runs[a, s] for s in r.seeds(a)]
+        learns = a in LEARNING
+        games = np.array([x["summary"]["episodes"] for x in runs], dtype=float)
+        deaths = np.array([x["training"]["deaths"][-1] for x in runs], dtype=float)
+        out.append(f"| {LABELS[a]} | {pm(r.metric(a, lambda e: e['summary']['mean_env_return']), 0)} | "
+                   f"{pm(r.metric(a, lambda e: e['summary']['mean_length']), 0)} | "
+                   f"{pm(games, 0) if learns else '–'} | {pm(deaths, 0) if learns else '–'} |")
     return out
 
 
 def ablation_table(r: Results) -> list[str]:
     out = ["", "## Ablations (E3–E5, E7–E10)", "",
            "Each row changes one thing compared with the reference configuration of the same agent. "
-           "Difference = paired by training seed.", "",
-           f"| | Agent | What changes | Pipes passed (test) | Difference | Seeds worse | "
+           "Difference = paired by training seed, with its 95 % confidence interval; bold if 0 is outside.", "",
+           f"| | Agent | What changes | Pipes passed (test) | Difference [95 % CI] | Seeds worse | "
            f"Reached {THRESHOLD} pipes | Median steps to {THRESHOLD} |", "|---|---|---|---|---|---|---|---|"]
 
     def row(exp, agent, label, key):
         v, ref = r.metric(key, score), r.metric(agent, score)
         to = [steps_to(r.runs[key, s]["validation"], THRESHOLD) for s in r.seeds(key)]
         reached = [t for t in to if t is not None]
-        diff = "–" if key == agent or len(v) != len(ref) else pm(v - ref)
+        diff = "–" if key == agent or len(v) != len(ref) else difference(v, ref)
         worse = "–" if diff == "–" else f"{int((v < ref).sum())} of {len(v)}"
         return (f"| {exp} | {LABELS[agent]} | {label} | {pm(v)} | {diff} | {worse} | "
                 f"{len(reached)} of {len(to)} | "
@@ -471,6 +498,15 @@ def failure_table(r: Results, agents) -> list[str]:
     return out
 
 
+def fatal_tables(root: Path) -> dict[str, list[str]]:
+    """The two tables of src/fatal_decisions.py, copied into the README."""
+    file = root / "fatal_decisions.md"
+    if not file.exists():
+        return {}
+    parts = file.read_text(encoding="utf8").split("\n## ")
+    return {"fatal": parts[1].split("\n"), "blocked": parts[2].split("\n")}
+
+
 def update_readme(readme: Path, tables: dict[str, list[str]]) -> None:
     """Replace the table between each pair of markers, so that the numbers are never stale."""
     text = readme.read_text(encoding="utf8")
@@ -500,13 +536,13 @@ def main(argv=None) -> None:
     generalisation(r, [a for a in agents if a != "random"])
     failures(r, agents)
     decision_maps(r, agents)
-    tables = {"main": main_table(r, agents), "ablations": ablation_table(r),
+    tables = {"main": main_table(r, agents), "more": more_table(r, agents), "ablations": ablation_table(r),
               "gaps": gap_table(r, agents), "failures": failure_table(r, agents)}
     lines = ["# Result tables", "", "Written by `python -m src.plots`. Do not edit by hand.", "",
              *(line for table in tables.values() for line in table)]
     (args.results / "tables.md").write_text("\n".join(lines) + "\n", encoding="utf8")
     if args.results == Path("results"):  # not for the smoke test
-        update_readme(Path("README.md"), tables)
+        update_readme(Path("README.md"), {**tables, **fatal_tables(args.results)})
     print(f"figures and tables written to {args.results}")
 
 

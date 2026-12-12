@@ -114,9 +114,27 @@ def evaluate(agent: BaseAgent, seeds, score_limit: int, pipe_gap: int = 100):
     return summarize(episodes), episodes
 
 
+class MeanQAgent(BaseAgent):
+    """Greedy policy of the averaged Q-values of several checkpoints of one run."""
+
+    def __init__(self, agents):
+        self.agents = agents
+
+    def act(self, obs, explore: bool = False) -> int:
+        return int(np.argmax(sum(agent.q_values(obs) for agent in self.agents)))
+
+
 def load_agent(run_dir: str | Path, checkpoint: str = "final") -> tuple[BaseAgent, dict]:
-    """Rebuild the agent of a training run from its config.json and a checkpoint."""
+    """Rebuild the agent of a training run from its config.json and a checkpoint.
+
+    "mean15" averages the Q-values of the last 15 checkpoints (the second half of a final
+    run). It needs no validation games to choose a checkpoint.
+    """
     run_dir = Path(run_dir)
+    if checkpoint.startswith("mean"):
+        steps = sorted((int(c.name[5:]) for c in (run_dir / "checkpoints").glob("step_*")))
+        loaded = [load_agent(run_dir, f"step_{s}") for s in steps[-int(checkpoint[4:]):]]
+        return MeanQAgent([agent for agent, _ in loaded]), loaded[0][1]
     config = json.loads((run_dir / "config.json").read_text())
     agent = get_agent_class(config["agent"]).from_args(
         argparse.Namespace(**config["args"]), seed=config["args"]["seed"])
@@ -127,7 +145,7 @@ def load_agent(run_dir: str | Path, checkpoint: str = "final") -> tuple[BaseAgen
 def main(argv=None) -> dict:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--run", required=True, help="training run directory, e.g. runs/random_s0")
-    p.add_argument("--checkpoint", default="best", help="'best' (on validation), 'final' or e.g. step_50000")
+    p.add_argument("--checkpoint", default="best", help="'best' (on validation), 'final', step_50000, or mean15 (average Q of the last 15)")
     p.add_argument("--split", choices=sorted(SPLITS), default="test")
     p.add_argument("--score-limit", type=int, default=500)
     p.add_argument("--pipe-gap", type=int, default=100)

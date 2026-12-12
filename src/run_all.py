@@ -8,7 +8,8 @@ Usage:
 
 Stages:
     train    src/experiments.py -> runs/<run>/          (finished runs are skipped)
-    eval     best and final checkpoint on the test seeds -> results/eval/*.json
+    eval     best and final checkpoint and the average of the last 15 (main agents), on the
+             test seeds -> results/eval/*.json
     collect  learning curves and regret -> results/runs/<run>.json,
              best checkpoint of the main agents -> results/models/<run>/
     plots    results/ -> results/figures/
@@ -30,6 +31,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 from src import evaluate, train
+from src.agents import get_agent_class
 from src.experiments import TEST_GAPS, TEST_SCORE_LIMIT, Config, available
 
 STAGES = ("train", "eval", "collect", "plots")
@@ -129,6 +131,8 @@ def main(argv=None) -> None:
             base = ["--run", str(runs / c.run_name(seed)), "--split", "test",
                     "--score-limit", str(limit), "--out", str(results / "eval")]
             jobs.append([*base, "--checkpoint", "final"])
+            if c.main and hasattr(get_agent_class(c.agent), "q_values"):
+                jobs.append([*base, "--checkpoint", "mean15"])
             for gap in TEST_GAPS if c.main else (100,):
                 jobs.append([*base, "--checkpoint", "best", "--pipe-gap", str(gap)])
         run_jobs(eval_job, jobs, args.jobs, "eval")
