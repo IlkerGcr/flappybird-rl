@@ -115,7 +115,7 @@ def main(argv=None) -> None:
     if "train" in args.stages:
         jobs = []
         for c, seed in pairs:
-            if (runs / c.run_name(seed) / "summary.json").exists():
+            if not args.quick and (runs / c.run_name(seed) / "summary.json").exists():
                 continue  # finished earlier
             budget = 4_000 if args.quick else c.budget
             jobs.append(["--agent", c.agent, "--seed", str(seed), "--budget", str(budget),
