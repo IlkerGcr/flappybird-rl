@@ -3,7 +3,8 @@
 Usage:
     python -m src.plots
 
-Writes results/figures/*.png and results/tables.md. The unit of every mean and
+Writes results/figures/*.png and results/tables.md, and copies the tables into README.md
+between the lines <!-- table:NAME --> and <!-- /table:NAME -->. The unit of every mean and
 standard deviation is the training seed: first each run is averaged over its 100 test
 episodes, then mean and std are taken over the runs of a configuration.
 """
@@ -112,7 +113,7 @@ def gap_steps(evaluations: list[dict]) -> dict[int, list[int]]:
     out: dict[int, list[int]] = defaultdict(lambda: [0, 0])
     for e in evaluations:
         for ep in e["episodes"]:
-            tops = ep["gap_tops"]
+            tops = [10 * int(level) for level in ep["gap_levels"]]
             for i in range(1, len(tops)):
                 # The last pipe of an episode stopped by the score limit was not finished.
                 if i == len(tops) - 1 and not ep["terminated"]:
@@ -141,8 +142,9 @@ def steps_axis(ax, steps) -> None:
 
 def reference_line(ax, y: float, text: str, x: float = 0.01) -> None:
     ax.axhline(y, color=QUIET, lw=1.5, ls=(0, (4, 2.7)), zorder=1.5)
-    ax.annotate(text, (x, y), xycoords=("axes fraction", "data"), xytext=(0, 3),
-                textcoords="offset points", fontsize=8.5, color=QUIET)
+    ax.annotate(text, (x, y), xycoords=("axes fraction", "data"), xytext=(0, 4),
+                textcoords="offset points", fontsize=8.5, color=QUIET, zorder=5,
+                bbox={"fc": "white", "ec": "none", "alpha": 0.8, "pad": 1})
 
 
 def heuristic_level(r: Results) -> float | None:
@@ -171,7 +173,7 @@ def learning_curves(r: Results, agents) -> None:
     for ax in axes:
         steps_axis(ax, steps)
         if level is not None:
-            reference_line(ax, level, f"heuristic {level:.0f}", 0.66 if ax is axes[0] else 0.5)
+            reference_line(ax, level, f"heuristic {level:.0f}", 0.01)
     axes[0].set_ylim(0, 102)
     save(fig, r.root, "learning_curves")
 
@@ -441,6 +443,18 @@ def failure_table(r: Results, agents) -> list[str]:
     return out
 
 
+def update_readme(readme: Path, tables: dict[str, list[str]]) -> None:
+    """Replace the table between each pair of markers, so that the numbers are never stale."""
+    text = readme.read_text(encoding="utf8")
+    for name, lines in tables.items():
+        rows = "\n".join(line for line in lines if line.startswith("|"))
+        start, end = f"<!-- table:{name} -->", f"<!-- /table:{name} -->"
+        if start in text and end in text:
+            head, rest = text.split(start, 1)
+            text = f"{head}{start}\n{rows}\n{end}{rest.split(end, 1)[1]}"
+    readme.write_text(text, encoding="utf8", newline="\n")
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--results", type=Path, default=Path("results"))
@@ -457,9 +471,13 @@ def main(argv=None) -> None:
     generalisation(r, [a for a in agents if a != "random"])
     failures(r, agents)
     decision_maps(r, agents)
+    tables = {"main": main_table(r, agents), "ablations": ablation_table(r),
+              "gaps": gap_table(r, agents), "failures": failure_table(r, agents)}
     lines = ["# Result tables", "", "Written by `python -m src.plots`. Do not edit by hand.", "",
-             *main_table(r, agents), *ablation_table(r), *gap_table(r, agents), *failure_table(r, agents)]
+             *(line for table in tables.values() for line in table)]
     (args.results / "tables.md").write_text("\n".join(lines) + "\n", encoding="utf8")
+    if args.results == Path("results"):  # not for the smoke test
+        update_readme(Path("README.md"), tables)
     print(f"figures and tables written to {args.results}")
 
 

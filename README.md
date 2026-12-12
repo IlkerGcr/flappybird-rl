@@ -4,12 +4,32 @@
 
   Hüseyin İlker Göçer (2364087) · Mehmet Taha Doğan (2200299) · İbrahim Umut Üstündağ
 
->  This README will become the project report.
-
 We compare reinforcement learning methods from the course on
 [`FlappyBird-v0`](https://github.com/markub3327/flappy-bird-gymnasium):
 model-based RL, tabular Q-learning, approximate (linear) Q-learning and DQN,
 against a random agent and a hand-written heuristic.
+
+<p align="center"><img src="videos/comparison.gif" width="690"
+alt="Random, heuristic, linear Q-learning and DQN playing the same pipes side by side"></p>
+
+*The same pipes for every agent. The random agent dies at the first pipe, the heuristic after 7.*
+
+**Results in short**
+
+- **DQN passes 298 ± 86 pipes** on average, linear Q-learning 122 ± 29, the heuristic 30, the random
+  agent 0 (5 training seeds, 100 test games each, at most 500 pipes per game).
+- **The state representation matters most.** With the 12 raw observations instead of our derived
+  features, DQN drops from 298 to 4 pipes and linear Q-learning from 122 to 0.
+- **Nearly every death has the same cause:** the bird flaps in the last frames before leaving a pipe and
+  is then too high for a much lower next gap.
+- **Learning is fast but never settles.** Scores swing strongly between evaluations, so *which*
+  checkpoint is kept matters almost as much as the method.
+
+**Contents:** [1 Environment](#1-environment-and-problem) · [2 Method](#2-method) ·
+[3 Reward](#3-reward-and-penalty-design) · [4 Exploration](#4-exploration) ·
+[5 Experiments](#5-experiments-and-comparisons) · [6 Results](#6-results) ·
+[7 Failures](#7-failure-analysis) · [8 Videos](#8-videos) · [9 How to run](#9-how-to-run) ·
+[10 Conclusion](#10-conclusion-and-limitations) · [AI declaration](#ai-use-declaration)
 
 ## 1. Environment and problem
 
@@ -81,8 +101,8 @@ The methods go from simple to complex, and each one addresses a limit of the one
 |---|---|---|---|
 | Random | no | nothing (flaps with probability 0.5) | – |
 | Heuristic | no | `dy`, `vy` | – |
-| Model-based RL | yes | discretized state | lec06–08 |
-| Tabular Q-learning | yes | discretized state | lec08 |
+| Model-based RL | yes | discretised state | lec06–08 |
+| Tabular Q-learning | yes | discretised state | lec08 |
 | Linear Q-learning | yes | features | lec09 |
 | DQN | yes | features | lec09 |
 | Planner | no | the known physics | lec02–03, lec07 |
@@ -193,20 +213,237 @@ best known one.
 Evaluation is always greedy ($\varepsilon = 0$).
 
 ## 5. Experiments and comparisons
-_TODO_
+
+### Setup
+
+- **Same budget for everyone:** 300,000 environment steps per run, 5 training seeds (0–4).
+- **Three separate sets of games.** Every 10,000 steps the agent plays 20 *validation* games without
+  exploration (at most 100 pipes each). The checkpoint with the best validation score is kept. The final numbers
+  come from 100 *test* games (at most 500 pipes each) that were not used for any choice.
+- **Same games for all agents.** A seed fixes the gap heights, so every agent faces the same pipes.
+- **Main metric: pipes passed.** We first average over the 100 games of a run. Mean ± std is then taken over the
+  5 training seeds, because only the training runs are independent.
+- **Deaths per pipe** $= \frac{\text{deaths}}{\text{pipes passed} + \text{deaths}}$. Unlike the score, it
+  is still meaningful when games are stopped at the limit.
+- **Hyperparameters** come from a pilot: 9 settings per learning method × 3 other training seeds (100–102), judged only on
+  validation games ([all settings](results/pilot.md)). Every method got the same tuning effort.
+  Smaller trial runs before the pilot, partly with training seeds 0–2 and also only on validation games, suggested the ranges and DQN's faster ε schedule.
+
+Each experiment below changes **one thing** compared with the reference settings of section 2.
+
+| | Question | Compared |
+|---|---|---|
+| E1 | Which method plays best? | all agents, same budget |
+| E3 | Does ε have to fall? | falling ε, constant ε = 0.1 |
+| E4 | How often should an exploring bird flap? | `p_flap` = 0.1, 0.5 |
+| E5 | Does the learning rate have to fall? | falling, constant |
+| E7 | Does a different reward help? | default, sparse, shaping |
+| E8 | How far ahead must the agent look? | γ = 0.9, 0.95, 0.99 |
+| E9 | Do our derived features help? | 12 raw observations, derived features |
+| E10 | What do DQN's two additions bring? | without target network, with a tiny replay buffer |
+| E11 | Does the policy work on other gap sizes? | gaps of 110 to 80 px, no retraining |
+| E12 | Where and why does the bird die? | all agents |
+
+_E2 (model-based against model-free) and E6 (discretisation) belong to the tabular methods and will be added with them._
+
+### What each design choice changes
+
+<p align="center"><img src="results/figures/ablations.png" width="900"
+alt="Test score of every ablation for linear Q-learning and DQN"></p>
+
+*Large dots: mean of 5 seeds. Lines: ± 1 std. Small dots: single seeds. Dashed line: reference. The two
+panels have different scales.*
+
+<details><summary><b>Table with all numbers</b></summary>
+
+"Difference" compares runs with the same training seed. "Steps to 20" is the first evaluation with at least
+20 pipes on the validation games.
+
+<!-- table:ablations -->
+| | Agent | What changes | Pipes passed (test) | Difference | Seeds worse | Reached 20 pipes | Median steps to 20 |
+|---|---|---|---|---|---|---|---|
+|  | Linear Q-learning | **reference** | 121.9 ± 28.6 | – | – | 5 of 5 | 80K |
+| E9 | Linear Q-learning | raw 12 observations | 0.0 ± 0.0 | -121.9 ± 28.6 | 5 of 5 | 0 of 5 | – |
+| E3 | Linear Q-learning | constant ε = 0.1 | 74.2 ± 11.8 | -47.6 ± 35.4 | 5 of 5 | 5 of 5 | 20K |
+| E4 | Linear Q-learning | p_flap = 0.5 | 9.7 ± 6.1 | -112.1 ± 28.8 | 5 of 5 | 1 of 5 | 90K |
+| E5 | Linear Q-learning | constant α = 0.01 | 93.1 ± 38.4 | -28.8 ± 46.3 | 4 of 5 | 5 of 5 | 70K |
+| E5 | Linear Q-learning | constant α = 0.1 | 0.3 ± 0.4 | -121.6 ± 28.7 | 5 of 5 | 0 of 5 | – |
+| E7 | Linear Q-learning | sparse reward | 97.2 ± 27.6 | -24.7 ± 47.9 | 3 of 5 | 5 of 5 | 80K |
+| E7 | Linear Q-learning | shaping, w = 1 | 90.9 ± 18.6 | -31.0 ± 19.1 | 5 of 5 | 5 of 5 | 70K |
+| E7 | Linear Q-learning | shaping, w = 10 | 46.6 ± 19.0 | -75.3 ± 43.5 | 5 of 5 | 5 of 5 | 80K |
+| E7 | Linear Q-learning | shaping, w = 30 | 22.4 ± 26.4 | -99.5 ± 51.3 | 5 of 5 | 2 of 5 | 120K |
+| E7 | Linear Q-learning | abs(dy) feature | 122.9 ± 40.6 | 1.0 ± 29.8 | 2 of 5 | 5 of 5 | 60K |
+| E7 | Linear Q-learning | abs(dy) feature, shaping, w = 10 | 80.4 ± 15.0 | -41.5 ± 39.5 | 4 of 5 | 5 of 5 | 80K |
+| E7 | Linear Q-learning | abs(dy) feature, shaping, w = 30 | 54.3 ± 18.6 | -67.6 ± 30.4 | 5 of 5 | 5 of 5 | 110K |
+| E8 | Linear Q-learning | γ = 0.95 | 98.4 ± 30.6 | -23.5 ± 30.0 | 4 of 5 | 5 of 5 | 60K |
+| E8 | Linear Q-learning | γ = 0.9 | 88.2 ± 35.1 | -33.7 ± 51.3 | 4 of 5 | 5 of 5 | 70K |
+|  | DQN | **reference** | 298.0 ± 85.8 | – | – | 5 of 5 | 30K |
+| E9 | DQN | raw 12 observations | 4.1 ± 0.7 | -293.9 ± 86.0 | 5 of 5 | 0 of 5 | – |
+| E3 | DQN | constant ε = 0.1 | 219.5 ± 161.8 | -78.5 ± 141.2 | 3 of 5 | 5 of 5 | 30K |
+| E4 | DQN | p_flap = 0.5 | 197.3 ± 121.4 | -100.6 ± 99.7 | 5 of 5 | 5 of 5 | 230K |
+| E5 | DQN | constant learning rate | 328.5 ± 44.3 | 30.5 ± 105.3 | 2 of 5 | 5 of 5 | 30K |
+| E7 | DQN | sparse reward | 355.7 ± 84.7 | 57.7 ± 117.0 | 2 of 5 | 5 of 5 | 50K |
+| E7 | DQN | shaping, w = 10 | 425.0 ± 41.5 | 127.0 ± 63.1 | 0 of 5 | 5 of 5 | 20K |
+| E8 | DQN | γ = 0.95 | 322.8 ± 150.8 | 24.8 ± 205.1 | 3 of 5 | 5 of 5 | 40K |
+| E8 | DQN | γ = 0.9 | 270.5 ± 128.9 | -27.5 ± 117.3 | 3 of 5 | 5 of 5 | 40K |
+| E10 | DQN | no target network | 80.7 ± 110.1 | -217.3 ± 116.4 | 5 of 5 | 3 of 5 | 110K |
+| E10 | DQN | replay buffer of 1,000 | 270.8 ± 81.2 | -27.2 ± 127.1 | 3 of 5 | 5 of 5 | 60K |
+<!-- /table:ablations -->
+
+</details>
+
+**Features (E9): the largest effect.** Both methods fail on the raw observations. Linear Q-learning has to: what matters is the
+distance between bird and gap, and *which* pipe counts changes during the game, which no fixed weighted sum can express.
+A neural network could learn this, but within 300,000 steps it did not (4 pipes).
+
+**Exploration (E3, E4).** Fair coin flips as exploring steps (`p_flap` = 0.5) hurt both methods with every seed. Linear Q-learning
+almost stops learning (10 pipes). DQN recovers once ε is small, but needs 230K steps instead of 30K to reach 20 pipes. A constant
+ε = 0.1 starts faster for linear Q-learning (20K instead of 80K steps) but ends lower with every seed (74 instead of 122). For DQN
+the runs vary too much for a conclusion.
+
+**Learning rate (E5).** Linear Q-learning with a constant α = 0.1 does not learn at all. With α = 0.01, the falling schedule beats the
+constant one for 4 of 5 seeds. For DQN we see no reliable difference on the test games.
+
+**Reward (E7): the same shaping helps one method and hurts the other.** With $w = 10$, DQN reaches **425 ± 42** pipes and
+improves with every seed. Linear Q-learning gets worse the stronger the shaping is (91, 47, 22 pipes). The
+theorem says that the *optimal policy* stays the same, not that every learner can still represent its values. Shaping adds
+$-\Phi(s)$ to the Q-values, which has the shape of $|dy|$, and $|dy|$ is not one of our linear features. We tested
+this explanation afterwards by adding $|dy|$ as a feature: it changes nothing without shaping (123), but with shaping it recovers a part of the loss (47 → 80 with
+$w = 10$, 22 → 54 with $w = 30$). So this is one reason, but not the only one. The sparse reward makes no reliable difference: passing
+pipes and not dying are enough to learn from.
+
+**Discount (E8).** We expected $\gamma = 0.9$ to fail, because its horizon of 10 frames is shorter than one pipe. It did not: the
+averages are lower (linear 88 instead of 122, DQN 271 instead of 298), but not with every seed, and the difference is within the variation
+between seeds.
+
+**Stability of DQN (E10).** Without the target network DQN loses 217 pipes on average and gets worse with every seed; two of five runs learn
+almost nothing. A replay buffer of only 1,000 steps makes the curves visibly less stable, but the best checkpoints are about as good as
+before.
+
+<p align="center"><img src="results/figures/dqn_stability.png" width="850"
+alt="Learning curves of DQN without target network and with a small replay buffer"></p>
 
 ## 6. Results
-_TODO_
+
+<!-- table:main -->
+| Agent | Runs | Pipes passed | Median | Success (≥ 50) | Reached limit | Death rate per pipe | Pipes passed, last checkpoint | Steps to 20 pipes | Training time (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| Random | 5 | 0.0 ± 0.0 | 0 ± 0 | 0 ± 0 % | 0 ± 0 % | 100.00 ± 0.00 % | 0.0 ± 0.0 | – | – |
+| Heuristic | 1 | 29.9 | 23 | 19 % | 0 % | 3.23 % | 29.9 | – | – |
+| Linear Q-learning | 5 | 121.9 ± 28.6 | 98 ± 16 | 78 ± 7 % | 1 ± 2 % | 0.85 ± 0.24 % | 45.5 ± 34.6 | 80K | 10 |
+| DQN | 5 | 298.0 ± 85.8 | 342 ± 152 | 91 ± 8 % | 35 ± 20 % | 0.26 ± 0.19 % | 103.2 ± 58.8 | 30K | 254 |
+| Planner (knows the physics) | 1 | 500.0 | 500 | 100 % | 100 % | 0.00 % | 500.0 | – | – |
+<!-- /table:main -->
+
+*100 test games per run, at most 500 pipes per game. "Last checkpoint" is the agent at the end of training instead of
+the best one on the validation games. The heuristic and the planner are deterministic, so one run is enough. "Steps to 20 pipes" is the median over
+the seeds; 20 pipes is about the level of the heuristic.*
+
+_Model-based RL and tabular Q-learning will be added to the tables and figures._
+
+- **DQN beats linear Q-learning with every one of the 5 seeds** and kills the bird about 3 times less often per pipe (0.26 % against 0.85 %). It also
+  needs fewer steps (30K against 80K to reach 20 pipes), but about 25 times more computing time.
+- **Both beat the heuristic clearly**, although linear Q-learning uses only 10 weights per action.
+- **The random agent never passes a pipe.** It is a weak baseline, which is why we also compare with the heuristic.
+- **The game itself is not the limit.** The planner, which knows the physics, passes all 500 pipes in every game. The learned agents still
+  lose to it, because they have to discover the physics from experience.
+
+### Learning curves
+
+<p align="center"><img src="results/figures/learning_curves.png" width="900"
+alt="Validation score during training, mean over seeds and each seed on its own"></p>
+
+Both methods pass the heuristic early. After that the score does not settle: a linear Q-learning run can fall from 82 pipes to 1 within
+10,000 steps and come back, and DQN runs lose and regain 40 pipes. This is why the last checkpoint scores so much less than the best one (DQN 103 against 298). Our explanation: the decision that
+kills the bird is *one flap, a few frames too late* ([section 7](#7-failure-analysis)). A small change of the Q-values is enough to
+flip it, and every update changes all states at once, because all states share the same weights.
+
+### Regret: what does learning cost?
+
+<p align="center"><img src="results/figures/regret.png" width="760"
+alt="Cumulative deaths and lost pipes during training"></p>
+
+Regret here is measured against a perfect game of 100 pipes and plotted over environment steps, because bad agents play more and shorter games. A flat
+curve means that the agent has stopped making mistakes. DQN's curve flattens first. The heuristic has the lowest regret, since it plays decently from the first step, but it
+also never improves.
+
+### Generalisation to other gap sizes
+
+<p align="center"><img src="results/figures/generalisation.png" width="680"
+alt="Pipes passed for gaps between 110 and 80 pixels"></p>
+
+<details><summary><b>Table with all numbers</b></summary>
+
+<!-- table:gaps -->
+| Agent | 110 px | 100 px | 95 px | 90 px | 85 px | 80 px |
+|---|---|---|---|---|---|---|
+| Random | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 | 0.0 ± 0.0 |
+| Heuristic | 31.4 | 29.9 | 30.1 | 30.5 | 24.9 | 4.7 |
+| Linear Q-learning | 125.9 ± 20.2 | 121.9 ± 28.6 | 89.9 ± 44.1 | 50.8 ± 45.7 | 13.5 ± 11.9 | 3.6 ± 1.6 |
+| DQN | 318.9 ± 86.7 | 298.0 ± 85.8 | 190.0 ± 88.6 | 73.4 ± 82.9 | 15.3 ± 13.6 | 4.0 ± 3.2 |
+| Planner (knows the physics) | 500.0 | 500.0 | 500.0 | 500.0 | 168.4 | 73.2 |
+<!-- /table:gaps -->
+
+</details>
+
+The agents were trained with 100 px gaps only. Wider gaps are no problem. With narrower gaps they get worse quickly, and at 85 px the simple
+heuristic (25 pipes) beats both DQN (15) and linear Q-learning (14). The planner still passes 500 pipes at 90 px and 168 at 85 px, so narrow gaps are
+playable. The learned policies have simply fitted themselves to the safety margins of a 100 px gap.
 
 ## 7. Failure analysis
-_TODO_
+
+<p align="center"><img src="results/figures/failures.png" width="850"
+alt="What the bird hits, and death rate by height step between two gaps"></p>
+
+**Where.** 93 to 97 % of the deaths of all three agents happen when the next gap is at least 40 px *lower*, although only 1 in 6 pipes is like
+that. The bird then hits the **upper** pipe. Climbing to a higher gap is almost never a problem.
+
+**Why.** It is a matter of timing. After a flap the bird needs 19 frames to come back down to the height where it flapped. Between leaving one
+pipe and reaching the next it has only 15 to 20 frames. If it flaps just before the exit, it cannot come down in time. To check this,
+we looked at all validation games and at the pipes followed by a gap that is 40 to 70 px lower:
+
+| Last flap before leaving the pipe | 1–3 frames | 4–6 frames | 7–9 frames | 10 or more |
+|---|---|---|---|---|
+| Heuristic: how often (dies) | 22 % (**100 %**) | 9 % (50 %) | 9 % (0 %) | 59 % (0 %) |
+| Linear Q-learning: how often (dies) | 9 % (**48 %**) | 9 % (3 %) | 12 % (0 %) | 70 % (0 %) |
+| DQN: how often (dies) | 3 % (**38 %**) | 10 % (1 %) | 26 % (0 %) | 61 % (0 %) |
+
+Nobody dies after a flap 7 or more frames before the exit. The learned agents improve on the heuristic in exactly this point: they flap
+less often in the last three frames. DQN avoids it best, but not always.
+
+**What the policies look like.** The maps show where each agent flaps while it is inside a gap, 6 frames before the exit.
+
+<p align="center"><img src="results/figures/decision_maps.png" width="760"
+alt="Decision maps: share of seeds that flap for each vertical distance and velocity"></p>
+
+The heuristic does not look at the next gap, so its three maps are identical. Linear Q-learning and DQN wait a little longer when the next gap is
+lower (right), but the shift is only a few pixels. Looking ahead more strongly is what they would still have to learn. The different shades show that the
+five training runs do not agree on the exact border.
+
+<p align="center"><img src="videos/failure.gif" width="345"
+alt="The heuristic and linear Q-learning hit the upper pipe before a lower gap"></p>
+
+*The last 6 seconds of two games: both birds hit the upper pipe in front of a lower gap.*
 
 ## 8. Videos
-_TODO: early, middle and final stages of training._
+
+All panels of a clip show the same pipes, without exploration. We show training seed 1, the run with the **median** test score of both
+methods, not the best one. The `.mp4` files are in [`videos/`](videos).
+
+**DQN** after 10K steps (1 pipe), after 20K steps (14 pipes) and the best checkpoint (70K steps, still flying at the end of the clip):
+
+<p align="center"><img src="videos/dqn_stages.gif" width="520"
+alt="DQN at three stages of training"></p>
+
+**Linear Q-learning** after 10K steps (1 pipe), after 50K steps (11 pipes) and the best checkpoint (210K steps, still flying at the end of the
+clip):
+
+<p align="center"><img src="videos/linear_q_stages.gif" width="520"
+alt="Linear Q-learning at three stages of training"></p>
 
 ## 9. How to run
 
-Requires Python 3.13 (other recent versions may work).
+Tested with Python 3.13 on Windows and Linux ([automatic tests](.github/workflows/tests.yml) run on every push).
 
 ```bash
 git clone https://github.com/IlkerGcr/flappybird-rl.git
@@ -216,40 +453,89 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-**Train** one agent with one seed (the budget is in environment steps):
+**Watch or test our trained agents** (no training needed, the models are in `results/models/`):
 
 ```bash
-python -m src.train --agent random --seed 0 --budget 200000
-python -m src.train --agent linear_q --features derived --seed 0 --budget 300000
-python -m src.train --agent random --help        # shared and agent-specific options
+python -m src.evaluate --run results/models/dqn_s1 --out runs/check   # 100 test games
+python -m src.make_videos                                             # the clips of this README
 ```
 
-This writes `runs/<run name>/`: `config.json`, `episodes.csv` (one row per
-episode), `evals.csv` (greedy evaluation on the validation seeds every
-`--eval-every` steps), `checkpoints/` and `summary.json`.
-
-**Evaluate** a trained run greedily on the 100 test seeds (same seeds for every agent):
+**Train and evaluate one agent:**
 
 ```bash
-python -m src.evaluate --run runs/random_s0 --split test --score-limit 200
-python -m src.evaluate --run runs/random_s0 --split test --pipe-gap 90   # generalisation
+python -m src.train --agent dqn --seed 0 --budget 300000        # or linear_q, heuristic, random, planner
+python -m src.train --agent dqn --help                          # all options
+python -m src.evaluate --run runs/dqn_s0 --split test           # add --pipe-gap 90 for a narrower gap
 ```
 
-The summary goes to `results/eval/*.json`.
+Training writes `runs/<run name>/` with the settings, one row per game, the validation scores and the checkpoints.
+Linear Q-learning takes less than a minute, DQN about 5 minutes on a CPU.
 
-**Tests**
+**Reproduce everything in this README:**
 
 ```bash
-python -m tests.test_envs
-python -m tests.test_ground_truth
-python -m tests.test_pipeline
-python -m tests.test_agents
+python -m src.pilot              # hyperparameters           -> results/pilot.md
+python -m src.run_all            # all experiments, 5 seeds  -> results/  (about an hour on 16 cores)
+python -m src.flap_timing        # table in section 7        -> results/flap_timing.md
+python -m src.plots              # only redraw the figures and tables from results/
 ```
 
-_TODO: one command that runs every experiment (`src/run_all.py`)._
+`python -m src.run_all --quick` checks the whole pipeline in under a minute. All random seeds are fixed. On the same computer and with the same
+library versions a run gives identical results; on other computers small differences are possible.
+
+**Tests:**
+
+```bash
+python -m tests.test_envs            # features, rewards, end of an episode
+python -m tests.test_ground_truth    # target pipe and death cause against the environment's internal state
+python -m tests.test_pipeline        # training, logging, evaluation
+python -m tests.test_agents          # update rules, exploration, planner, reproducibility
+```
+
+**Code:** [`src/envs.py`](src/envs.py) environment, features and rewards · [`src/agents/`](src/agents) one file per method ·
+[`src/train.py`](src/train.py), [`src/evaluate.py`](src/evaluate.py) · [`src/experiments.py`](src/experiments.py) all configurations ·
+[`src/plots.py`](src/plots.py) figures and tables.
 
 ## 10. Conclusion and limitations
-_TODO_
+
+**What we learned**
+
+1. A good description of the state was worth more than a stronger algorithm. Linear Q-learning with five sensible features is far better than DQN with
+   raw observations.
+2. With the same features, the neural network is better than the linear function: it learns faster and kills the bird 3 times less often per pipe.
+3. Small, game-specific decisions matter. Letting the exploring bird flap with probability 0.1 instead of 0.5 decided whether linear Q-learning passes 122 pipes or 10.
+4. A change that is safe in theory is not always safe in practice: potential-based shaping gave our best DQN and broke linear Q-learning.
+5. Knowing the physics is still unbeatable here: a simple search never dies.
+
+**Limitations**
+
+- **No run converged.** The results depend on keeping the best validation checkpoint. The last checkpoint is much worse.
+- **Five seeds are few.** We call a difference clear only when all five seeds agree. Smaller differences in E3, E5 and E8 may be chance.
+- **Our best setting is not our main DQN.** DQN with shaping ($w = 10$) was better than the reference, but we fixed the reference before looking at
+  any test game and did not change it afterwards.
+- **The features contain our knowledge of the game** (target pipe, distance to the gap). An agent that plays from pixels or raw observations would need far more training.
+- **The policies are specialised.** They were trained on one gap size and fail on narrower ones.
+
+**What we would try next:** shaping together with a longer training, several gap sizes during training, and a feature for the time left until the
+exit of the pipe, because that is where the remaining deaths come from.
+
+## References
+
+- Course slides CMP4501, lectures 6–9 (MDPs, reinforcement learning), adapted from UC Berkeley CS188.
+- V. Mnih et al., *Human-level control through deep reinforcement learning*, Nature, 2015 (DQN).
+- A. Ng, D. Harada, S. Russell, *Policy invariance under reward transformations*, ICML, 1999 (shaping).
+- M. Kubovčík, [`flappy-bird-gymnasium`](https://github.com/markub3327/flappy-bird-gymnasium), version 0.4.0.
 
 ## AI use declaration
-_TODO_
+
+We used an AI assistant (Claude, through Claude Code) for the parts below. The group chose the environment, the methods and who works on which part.
+
+| Part | How AI was used |
+|---|---|
+| Project plan and experiment design | drafted and reviewed together with the assistant |
+| Code: environment wrapper, random, heuristic, planner, linear Q-learning, DQN, training, evaluation, figures, videos, tests | written with the assistant |
+| Running the experiments | started and monitored by the assistant |
+| Text of this README | drafted by the assistant from the measured results |
+| Model-based RL, tabular Q-learning | _to be completed by the author of these parts_ |
+
+No reinforcement learning library was used. All numbers, figures and videos come from the code in this repository and can be reproduced with the commands in section 9.

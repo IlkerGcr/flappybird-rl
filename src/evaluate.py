@@ -34,23 +34,29 @@ TEST_SEEDS = tuple(range(20_000, 20_100))
 SPLITS = {"validation": VALIDATION_SEEDS, "test": TEST_SEEDS}
 
 
+def gap_level(pipe) -> str:
+    """Height of a gap as one digit: the top edge is at 100 + 10 * level px, level 0-7."""
+    return str(round((float(pipe[1]) - 100) / 10))
+
+
 def run_episode(env, agent: BaseAgent, seed: int) -> dict:
     """Play one greedy episode and return what the logs need about it."""
     obs, _ = env.reset(seed=seed)
     length, env_return = 0, 0.0
     terminated = truncated = False
     target, _ = target_pipes(obs)
-    gap_tops = [int(target[1])]  # gap of every pipe the bird has faced, the last one included
+    gaps = [gap_level(target)]  # every pipe the bird has faced, the last one included
     while not (terminated or truncated):
         obs, _, terminated, truncated, info = env.step(agent.act(obs, explore=False))
         length += 1
         env_return += info["env_reward"]
         previous, (target, _) = target, target_pipes(obs)
         if target[0] > previous[0]:  # pipes only move left, so this is the next pipe
-            gap_tops.append(int(target[1]))
+            gaps.append(gap_level(target))
     return {"seed": seed, "score": info["score"], "length": length,
             "env_return": env_return, "terminated": bool(terminated),
-            "truncated": bool(truncated), "gap_tops": gap_tops, **death_info(obs, info, terminated)}
+            "truncated": bool(truncated), "gap_levels": "".join(gaps),
+            **death_info(obs, info, terminated)}
 
 
 def death_info(obs, info, terminated: bool) -> dict:

@@ -106,8 +106,12 @@ def main(argv=None) -> None:
     if not args.ending:  # stop 1 s after the last bird has died
         while end > FPS and all((c[end - 1] == c[end - FPS]).all() for c in panels):
             end -= 1
-    write(args.out, [np.concatenate(row, axis=1) for row in zip(*(c[:end] for c in panels))],
-          args.gif_scale)
+    line = np.full((panels[0][0].shape[0], 4, 3), 255, np.uint8)  # between two panels
+    frames = []
+    for row in zip(*(c[:end] for c in panels)):
+        parts = [part for frame in row for part in (line, frame)][1:]
+        frames.append(np.concatenate(parts, axis=1))
+    write(args.out, frames, args.gif_scale)
 
 
 if __name__ == "__main__":

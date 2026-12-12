@@ -69,6 +69,12 @@ ABLATIONS = [
     Config(LINEAR, "pbrs1", ("--reward", "pbrs", "--shaping-weight", "1"), "shaping, w = 1"),
     Config(LINEAR, "pbrs10", ("--reward", "pbrs", "--shaping-weight", "10"), "shaping, w = 10"),
     Config(LINEAR, "pbrs30", ("--reward", "pbrs", "--shaping-weight", "30"), "shaping, w = 30"),
+    # Can linear Q-learning use the shaping when |dy| is one of its features?
+    Config(LINEAR, "abs", ("--features", "derived_abs"), "abs(dy) feature"),
+    Config(LINEAR, "abs_pbrs10", ("--features", "derived_abs", "--reward", "pbrs",
+                                  "--shaping-weight", "10"), "abs(dy) feature, shaping, w = 10"),
+    Config(LINEAR, "abs_pbrs30", ("--features", "derived_abs", "--reward", "pbrs",
+                                  "--shaping-weight", "30"), "abs(dy) feature, shaping, w = 30"),
     Config(DQN, "sparse", ("--reward", "sparse"), "sparse reward"),
     Config(DQN, "pbrs10", ("--reward", "pbrs", "--shaping-weight", "10"), "shaping, w = 10"),
     # E8: discount
@@ -88,7 +94,8 @@ ABLATION_GROUPS = [
     ("E4", "Exploring flaps", ("linear_q", "linear_q_pflap0.5")),
     ("E5", "Learning rate", ("linear_q", "linear_q_constalpha", "linear_q_constalpha0.1")),
     ("E7", "Reward", ("linear_q", "linear_q_sparse", "linear_q_pbrs1", "linear_q_pbrs10",
-                      "linear_q_pbrs30")),
+                      "linear_q_pbrs30", "linear_q_abs", "linear_q_abs_pbrs10",
+                      "linear_q_abs_pbrs30")),
     ("E8", "Discount", ("linear_q", "linear_q_gamma0.95", "linear_q_gamma0.9")),
     ("E9", "Features", ("dqn", "dqn_raw")),
     ("E3", "ε schedule", ("dqn", "dqn_eps0.1")),

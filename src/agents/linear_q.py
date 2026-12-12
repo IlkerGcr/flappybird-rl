@@ -8,9 +8,11 @@ alpha is constant, or falls as alpha(t) = alpha * K / (K + t) after t steps, the
 of lec08 (--alpha-decay K).
 
 Two feature sets are compared (E9), both scaled to about [-1, 1]:
-    raw      the 12 observations
-    derived  dx, dy, vy, dy^2, dx*vy, dy*vy, 1(dy > 0), dy2, next pipe visible
-Both also get a constant feature (bias).
+    raw          the 12 observations
+    derived      dx, dy, vy, dy^2, dx*vy, dy*vy, 1(dy > 0), dy2, next pipe visible
+A third one tests why reward shaping hurts linear Q-learning (E7):
+    derived_abs  derived and |dy|, the shape of the shaping potential
+All of them also get a constant feature (bias).
 
 Linear Q-learning has no convergence guarantee and can diverge. If a weight stops
 being finite, learning stops and `diverged` is 1 in the episode log.
@@ -42,7 +44,13 @@ def derived_features(obs: np.ndarray) -> np.ndarray:
                      f.dy2 / 100.0, float(f.next_visible)])
 
 
-FEATURE_SETS = {"raw": (raw_features, 13), "derived": (derived_features, 10)}
+def derived_abs_features(obs: np.ndarray) -> np.ndarray:
+    f = derived_features(obs)
+    return np.append(f, abs(f[2]))  # f[2] is the scaled dy
+
+
+FEATURE_SETS = {"raw": (raw_features, 13), "derived": (derived_features, 10),
+                "derived_abs": (derived_abs_features, 11)}
 
 
 class LinearQAgent(BaseAgent):
