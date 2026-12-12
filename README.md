@@ -51,6 +51,7 @@ pip install -r requirements.txt
 
 ```bash
 python -m src.train --agent random --seed 0 --budget 200000
+python -m src.train --agent linear_q --features derived --seed 0 --budget 300000
 python -m src.train --agent random --help        # shared and agent-specific options
 ```
 
@@ -73,6 +74,7 @@ The summary goes to `results/eval/*.json`.
 python -m tests.test_envs
 python -m tests.test_ground_truth
 python -m tests.test_pipeline
+python -m tests.test_agents
 ```
 
 _TODO: one command that runs every experiment (`src/run_all.py`)._

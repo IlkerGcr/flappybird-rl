@@ -10,6 +10,8 @@ from .base import BaseAgent, Transition
 # loaded when a tabular agent is trained.
 AGENTS = {
     "random": "src.agents.random_agent:RandomAgent",
+    "heuristic": "src.agents.heuristic:HeuristicAgent",
+    "linear_q": "src.agents.linear_q:LinearQAgent",
 }
 
 
