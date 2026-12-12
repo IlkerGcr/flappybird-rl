@@ -470,7 +470,7 @@ pip install -r requirements.txt
 **Watch or test our trained agents** (no training needed, the models are in `results/models/`):
 
 ```bash
-python -m src.evaluate --run results/models/dqn_s1 --out runs/check   # 100 test games
+python -m src.evaluate --run results/models/dqn_s1                    # 100 test games
 python -m src.make_videos                                             # the clips of this README
 ```
 

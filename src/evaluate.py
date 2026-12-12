@@ -14,7 +14,7 @@ Usage:
     python -m src.evaluate --run runs/random_s0 --split test
     python -m src.evaluate --run runs/random_s0 --split test --pipe-gap 90   # generalisation (E11)
 
-Writes results/eval/<run>__<checkpoint>__<split>__gap<gap>.json
+Writes runs/eval/<run>__<checkpoint>__<split>__gap<gap>.json
 """
 
 from __future__ import annotations
@@ -131,7 +131,7 @@ def main(argv=None) -> dict:
     p.add_argument("--split", choices=sorted(SPLITS), default="test")
     p.add_argument("--score-limit", type=int, default=500)
     p.add_argument("--pipe-gap", type=int, default=100)
-    p.add_argument("--out", default="results/eval")
+    p.add_argument("--out", default="runs/eval", help="run_all.py uses results/eval")
     args = p.parse_args(argv)
 
     agent, config = load_agent(args.run, args.checkpoint)
