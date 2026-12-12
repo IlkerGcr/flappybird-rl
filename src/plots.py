@@ -536,7 +536,8 @@ def main(argv=None) -> None:
     generalisation(r, [a for a in agents if a != "random"])
     failures(r, agents)
     decision_maps(r, agents)
-    tables = {"main": main_table(r, agents), "more": more_table(r, agents), "ablations": ablation_table(r),
+    tables = {"main": main_table(r, agents),  # first: index.html reads it
+              "more": more_table(r, agents), "ablations": ablation_table(r),
               "gaps": gap_table(r, agents), "failures": failure_table(r, agents)}
     lines = ["# Result tables", "", "Written by `python -m src.plots`. Do not edit by hand.", "",
              *(line for table in tables.values() for line in table)]
