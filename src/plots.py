@@ -101,7 +101,7 @@ def std(values: np.ndarray) -> float:
 def pm(values: np.ndarray, digits: int = 1) -> str:
     if len(values) == 1:  # deterministic agent, one run
         return f"{values[0]:.{digits}f}"
-    return f"{values.mean():.{digits}f} ± {std(values):.{digits}f}"
+    return f"{values.mean():.{digits}f}\u00a0±\u00a0{std(values):.{digits}f}"  # does not wrap
 
 
 def steps_to(curve: dict, threshold: float) -> int | None:
@@ -152,10 +152,15 @@ def heuristic_level(r: Results) -> float | None:
 
 
 def learning_curves(r: Results, agents) -> None:
-    """Mean over seeds on the left; every seed on its own on the right."""
+    """Mean over seeds, and every seed on its own next to it (below it for 3 or more agents)."""
     n = len(agents)
-    fig, axes = plt.subplots(1, n + 1, figsize=(4.6 + 2.9 * n, 3.6), sharey=True,
-                             width_ratios=[1.5] + [1] * n, layout="constrained")
+    if n <= 2:
+        fig, axes = plt.subplots(1, n + 1, figsize=(4.6 + 2.9 * n, 3.6), sharey=True,
+                                 width_ratios=[1.5] + [1] * n, layout="constrained")
+    else:
+        fig, grid = plt.subplot_mosaic([["mean"] * n, list(agents)], figsize=(10.4, 6.6),
+                                       sharey=True, height_ratios=[1.3, 1], layout="constrained")
+        axes = [grid["mean"], *(grid[a] for a in agents)]
     level = heuristic_level(r)
     for agent in agents:
         steps, v = r.curve(agent, "validation", "mean_score")
@@ -368,10 +373,10 @@ def decision_maps(r: Results, agents, dx: float = -30.0) -> None:
 def main_table(r: Results, agents) -> list[str]:
     out = ["## Main comparison (E1)", "",
            f"Test seeds, pipe gap 100, score limit {TEST_SCORE_LIMIT}. Mean ± std over training seeds.", "",
-           f"| Agent | Runs | Pipes passed | Median | Success (≥ {SUCCESS}) | Reached limit | "
-           "Death rate per pipe | Pipes passed, last checkpoint | "
+           f"| Agent | Pipes passed | Median | Games with ≥ {SUCCESS} pipes (%) | Games at the limit (%) | "
+           "Deaths per 100 pipes | Pipes passed, last checkpoint | "
            f"Steps to {THRESHOLD} pipes | Training time (s) |",
-           "|---|---|---|---|---|---|---|---|---|---|"]
+           "|---|---|---|---|---|---|---|---|---|"]
     for a in agents:
         to = [steps_to(r.runs[a, s]["validation"], THRESHOLD) for s in r.seeds(a)]
         reached = [t for t in to if t is not None]
@@ -380,11 +385,11 @@ def main_table(r: Results, agents) -> list[str]:
         seconds = np.array([r.runs[a, s]["summary"]["train_time_s"] for s in r.seeds(a)])
         hazard = 100 * r.metric(a, lambda e: e["summary"]["hazard"])
         out.append(
-            f"| {LABELS[a]} | {len(r.seeds(a))} | {pm(r.metric(a, score))} | "
+            f"| {LABELS[a]} | {pm(r.metric(a, score), 0)} | "
             f"{pm(r.metric(a, lambda e: e['summary']['median_score']), 0)} | "
-            f"{pm(100 * r.metric(a, success), 0)} % | "
-            f"{pm(100 * r.metric(a, lambda e: e['summary']['cap_rate']), 0)} % | "
-            f"{pm(hazard, 2)} % | {pm(r.metric(a, score, 'final'))} | {steps} | "
+            f"{pm(100 * r.metric(a, success), 0)} | "
+            f"{pm(100 * r.metric(a, lambda e: e['summary']['cap_rate']), 0)} | "
+            f"{pm(hazard, 2)} | {pm(r.metric(a, score, 'final'), 0)} | {steps} | "
             f"{f'{seconds.mean():.0f}' if a in LEARNING else '–'} |")
     return out
 

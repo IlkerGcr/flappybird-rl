@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flappy Bird RL</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Linear Q-learning and DQN, written from scratch, learn to play Flappy Bird. Results, videos and an explanation of why the bird still dies.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='7' cy='8' r='6' fill='%23f7c531'/><circle cx='9' cy='6' r='2' fill='white'/><rect x='10' y='8' width='6' height='3' fill='%23e8552d'/></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600&family=Pixelify+Sans:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light;--sky:#4ec0ca;--ink:#18323a;--soft:#4c656c;--sand:#ded895;--grass:#5a9e2f;--bird:#f7c531;--red:#b3321a;--line:#d5dfe1}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.6 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(36px,5vw,72px) max(5vw,16px)}
+.in{max-width:1120px;margin:auto}
+h1,h2{font-family:"Pixelify Sans",Archivo,sans-serif;line-height:1.08;margin:0 0 .5em;text-wrap:balance;font-variant-ligatures:none}
+h1{font-size:clamp(34px,5.4vw,56px)}h2{font-size:clamp(27px,3.6vw,38px)}
+h3{margin:0 0 4px;font-size:18px}
+p{max-width:66ch;margin:0 0 1em}a{color:#0b5f6b}
+img,video,svg{display:block;max-width:100%}
+video,.fig{width:100%;border-radius:6px;background:#fff}
+.hero{background:var(--sky);border-bottom:14px solid var(--grass);box-shadow:0 8px 0 var(--sand)}
+.hero p{font-size:19px}.hero a{color:var(--ink)}
+.links{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+.links a{background:var(--ink);color:#fff;padding:11px 18px;border-radius:6px;text-decoration:none;font-weight:600}
+.links a+a{background:#fff;color:var(--ink)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:36px;align-items:center}
+.top{align-items:start}
+.row{display:grid;grid-template-columns:170px 1fr 116px;gap:14px;align-items:center;padding:7px 0}
+.bar{height:26px;background:#eef3f4;border-radius:0 4px 4px 0}.bar i{display:block;height:100%;min-width:2px;background:var(--c);border-radius:0 4px 4px 0}
+.row b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.sand{background:#f6f3da}
+.small,figcaption{font-size:15px;color:var(--soft)}
+figure{margin:0}figcaption{margin-top:10px;max-width:70ch}
+.panel{background:#fff;border-radius:8px;padding:18px}
+label{font-weight:600;display:block;margin:14px 0 2px}input[type=range]{width:100%;height:44px;accent-color:var(--red)}
+#verdict{font-weight:600;min-height:3.2em;margin:0}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
+.facts strong{display:block;font:700 34px/1.1 "Pixelify Sans",Archivo,sans-serif;margin-bottom:6px}
+.facts p{margin:0}
+#sim{width:100%}
+footer{background:var(--ink);color:#fff}footer a{color:#9fe3ea}
+@media(max-width:600px){.row{grid-template-columns:1fr auto}.row .bar{grid-column:1/-1;grid-row:2}}
+:focus-visible{outline:3px solid var(--bird);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="band hero"><div class="in two">
+  <div>
+    <h1>Teaching a bird not to flap too late</h1>
+    <p>We wrote reinforcement learning agents from scratch and let them learn Flappy Bird. Our DQN passes 298 pipes
+    on average, a hand-written rule 30. Almost every death that is left has one cause: a flap in the last frames before the bird leaves a pipe.</p>
+    <p class="small" style="color:var(--ink)">Hüseyin İlker Göçer · Mehmet Taha Doğan · İbrahim Umut Üstündağ<br>CMP4501, Bahçeşehir University, Fall 2026, Group 10</p>
+    <div class="links"><a href="https://github.com/IlkerGcr/flappybird-rl#readme">Read the full report</a><a href="https://github.com/IlkerGcr/flappybird-rl">Code</a></div>
+  </div>
+  <figure><video src="videos/comparison.mp4" autoplay muted loop playsinline controls aria-label="Random, heuristic, linear Q-learning and DQN playing the same pipes"></video>
+  <figcaption style="color:var(--ink)">Four agents, the same pipes. Random dies at the first pipe, the hand-written rule after 7.</figcaption></figure>
+</div></header>
+
+<main>
+<section class="band"><div class="in">
+  <h2>DQN passes ten times as many pipes as our hand-written rule</h2>
+  <p>Average pipes passed in 100 test games (at most 500 per game), mean ± standard deviation over 5 training runs of 300,000 steps each.</p>
+  <div id="bars">
+    <div class="row"><span>Random</span><div class="bar"><i style="width:0%;--c:#a8a8a8"></i></div><b>0 ± 0</b></div>
+    <div class="row"><span>Heuristic</span><div class="bar"><i style="width:6%;--c:#666"></i></div><b>30</b></div>
+    <div class="row"><span>Linear Q-learning</span><div class="bar"><i style="width:24.4%;--c:#f47230"></i></div><b>122 ± 29</b></div>
+    <div class="row"><span>DQN</span><div class="bar"><i style="width:59.6%;--c:#00b894"></i></div><b>298 ± 86</b></div>
+    <div class="row"><span>Planner (knows the physics)</span><div class="bar"><i style="width:100%;--c:#191919"></i></div><b>500</b></div>
+  </div>
+  <p class="small" style="margin-top:14px">The planner does not learn. It searches with the exact physics of the game and shows that all 500 pipes are possible.</p>
+</div></section>
+
+<section class="band sand"><div class="in">
+  <h2>Why the bird still dies: try it</h2>
+  <div class="two top">
+    <div>
+      <p>After a flap the bird rises, and it needs 19 frames to come back to the height where it flapped. The next pipe arrives after only about 16 frames.
+      So when the next gap is much lower, a late flap cannot be corrected.</p>
+      <label for="k">Last flap: <span id="kv">2</span> frames before leaving the pipe</label>
+      <input id="k" type="range" min="1" max="9" value="2">
+      <p id="verdict" aria-live="polite"></p>
+      <p class="small">Computed with the game's physics for one typical case: next gap 60 px lower, flap 20 px below the gap centre, next pipe 16 frames away.</p>
+      <p>In our validation games DQN died at 38 % of these low gaps when it had flapped in the last 3 frames. After a flap 7 or more frames before the exit, it never died.</p>
+    </div>
+    <div class="panel"><svg id="sim" height="360" role="img" aria-label="Path of the bird between two pipes"></svg></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="in">
+  <h2>Three stages of learning</h2>
+  <div class="two top">
+    <figure><video src="videos/dqn_stages.mp4" autoplay muted loop playsinline controls></video>
+    <figcaption><b>DQN</b> after 10,000 steps, after 20,000 steps and at its best checkpoint (70,000 steps).</figcaption></figure>
+    <figure><video src="videos/linear_q_stages.mp4" autoplay muted loop playsinline controls></video>
+    <figcaption><b>Linear Q-learning</b> after 10,000 steps, after 50,000 steps and at its best checkpoint (210,000 steps).</figcaption></figure>
+  </div>
+  <p class="small" style="margin-top:14px">Both clips show the training run with the median test score, not the best one.</p>
+</div></section>
+
+<section class="band" style="background:#e9f6f7"><div class="in">
+  <h2>What made the difference</h2>
+  <div class="facts">
+    <div><strong>298 → 4</strong><p>pipes when DQN gets the 12 raw observations instead of five features such as the distance to the gap. Nothing else mattered this much.</p></div>
+    <div><strong>298 → 81</strong><p>pipes without the target network. Two of five training runs learned almost nothing.</p></div>
+    <div><strong>122 → 10</strong><p>pipes for linear Q-learning when random actions flap half of the time. The bird then climbs to the ceiling and hardly ever sees a second pipe.</p></div>
+    <div><strong>298 → 425</strong><p>pipes for DQN with a reward for moving towards the gap. The same reward made linear Q-learning worse (122 → 47).</p></div>
+  </div>
+  <figure style="margin-top:40px"><img class="fig" src="results/figures/ablations.png" loading="lazy" alt="Test score of every ablation for both methods"><figcaption>Every experiment changes one thing compared with the reference. Large dots are means of 5 runs, small dots single runs.</figcaption></figure>
+</div></section>
+
+<section class="band"><div class="in">
+  <h2>Fast to learn, hard to keep</h2>
+  <p>Both methods overtake the heuristic early, but the score never settles. One flap at the wrong moment ends a game, and a small update is enough to
+  shift it. We keep the checkpoint with the best score on separate validation games. The last checkpoint of DQN reaches only 103 pipes.</p>
+  <figure><img class="fig" src="results/figures/learning_curves.png" loading="lazy" alt="Validation score during training"></figure>
+  <h2 style="margin-top:56px">Narrower gaps break the learned policies</h2>
+  <div class="two">
+    <img class="fig" src="results/figures/generalisation.png" loading="lazy" alt="Pipes passed for gaps between 110 and 80 pixels">
+    <p>The agents only trained with gaps of 100 px. At 85 px the simple hand-written rule (25 pipes) beats both DQN (15) and linear Q-learning (14), although the planner
+    still passes 168. They fitted themselves to the safety margin they were trained with.</p>
+  </div>
+</div></section>
+</main>
+
+<footer class="band"><div class="in"><p>The report explains the methods, equations, rewards, exploration, all experiments and how to run the code:
+<a href="https://github.com/IlkerGcr/flappybird-rl#readme">github.com/IlkerGcr/flappybird-rl</a></p>
+<p class="small" style="color:#c8d6d9;margin:0">Game: flappy-bird-gymnasium by Martin Kubovčík.</p></div></footer>
+
+<script>
+{
+// Physics of the game: a flap sets the velocity to -9, gravity adds 1 per frame, at most +10.
+const START=20, STEP=60, NEXT=16, HALF=50, BIRD=12, svg=document.getElementById('sim'), k=document.getElementById('k');
+const path=n=>{const p=[[-n,START]];let y=START,v=-9;for(let f=-n+1;f<=NEXT;f++){y+=v;v=Math.min(v+1,10);p.push([f,y])}return p};
+const draw=()=>{
+  const n=+k.value,p=path(n),end=p[p.length-1][1],dead=end-BIRD<STEP-HALF;
+  const W=svg.clientWidth,H=360,x=f=>(f+14)/40*W,y=d=>H/2-40+d*1.75;
+  const pipe=(a,b,c)=>[[0,y(c-HALF)],[y(c+HALF),H]].map(([t,u])=>`<rect x="${x(a)}" y="${t}" width="${x(b)-x(a)}" height="${Math.max(0,u-t)}" fill="#73bf2e" stroke="#42701b" stroke-width="3"/>`).join('');
+  const s=1.75*BIRD,bx=x(NEXT)-1.1*s,by=y(end);
+  svg.innerHTML=`<rect width="${W}" height="${H}" fill="#4ec0ca"/>${pipe(-20,0,0)}${pipe(NEXT,40,STEP)}
+    <polyline points="${p.map(([f,d])=>x(f)+','+y(d)).join(' ')}" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>
+    <circle cx="${x(-n)}" cy="${y(START)}" r="6" fill="#fff" stroke="#18323a" stroke-width="2"/>
+    <text x="${x(-n)}" y="${y(START)+26}" text-anchor="middle" font-size="14" font-weight="600" fill="#18323a">flap</text>
+    <g transform="translate(${bx},${by})"><ellipse rx="${1.25*s}" ry="${s}" fill="#f7c531" stroke="#18323a" stroke-width="2"/><circle cx="${.6*s}" cy="${-.35*s}" r="${.36*s}" fill="#fff" stroke="#18323a" stroke-width="1.5"/><circle cx="${.72*s}" cy="${-.35*s}" r="${.14*s}" fill="#18323a"/><rect x="${.65*s}" y="${.05*s}" width="${.85*s}" height="${.42*s}" rx="4" fill="#e8552d" stroke="#18323a" stroke-width="1.5"/></g>`;
+  document.getElementById('kv').textContent=n;
+  const v=document.getElementById('verdict');
+  v.style.color=dead?'#b3321a':'#2f6b12';
+  v.textContent=dead?`Crash: the bird is ${STEP-HALF-(end-BIRD)} px too high and hits the upper pipe.`:`Safe: it clears the upper pipe by ${end-BIRD-(STEP-HALF)} px.`;
+};
+k.addEventListener('input',draw);
+const ro=new ResizeObserver(draw);ro.observe(svg);
+
+// The bars come from the result table, so that new agents appear without editing this page.
+const COLORS={'Random':'#a8a8a8','Heuristic':'#666','Model-based RL':'#f2a600','Tabular Q-learning':'#257de0','Linear Q-learning':'#f47230','DQN':'#00b894'};
+fetch('results/tables.md').then(r=>r.ok?r.text():Promise.reject()).then(t=>{
+  const rows=t.split('\n## Ablations')[0].split('\n').filter(l=>l.startsWith('| ')).slice(1).map(l=>l.split('|').slice(1,3).map(c=>c.trim()));
+  if(!rows.length)return;
+  document.getElementById('bars').replaceChildren(...rows.map(([name,score])=>{
+    const row=document.createElement('div'),a=document.createElement('span'),b=document.createElement('div'),i=document.createElement('i'),s=document.createElement('b');
+    row.className='row';b.className='bar';a.textContent=name;s.textContent=score;
+    i.style.width=parseFloat(score)/5+'%';i.style.setProperty('--c',COLORS[name]||'#191919');
+    b.append(i);row.append(a,b,s);return row;
+  }));
+}).catch(()=>{});
+}
+</script>
+</body>
+</html>

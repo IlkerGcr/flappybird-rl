@@ -20,7 +20,7 @@ from src.evaluate import VALIDATION_SEEDS, load_agent
 from src.plots import LABELS
 
 BINS = ((1, 3), (4, 6), (7, 9), (10, 99))  # frames between the last flap and the exit
-AGENTS = {"heuristic": (0,), "linear_q": range(5), "dqn": range(5)}
+AGENTS = ("heuristic", "model_based", "tabular_q", "linear_q", "dqn")  # those with models
 
 
 def transitions(agent, seed: int, score_limit: int):
@@ -59,10 +59,13 @@ def main(argv=None) -> None:
              "Cells: share of these pipes (death rate at the next pipe).", "",
              "| Agent | " + " | ".join(f"{a}–{b} frames" if b < 99 else f"{a} or more" for a, b in BINS)
              + " | Pipes |", "|---|" + "---|" * (len(BINS) + 1)]
-    for name, seeds in AGENTS.items():
+    for name in AGENTS:
+        runs = sorted(args.models.glob(f"{name}_s*"))
+        if not runs:
+            continue
         rows = []
-        for s in seeds:
-            agent, _ = load_agent(args.models / f"{name}_s{s}", "best")
+        for run in runs:
+            agent, _ = load_agent(run, "best")
             rows += [t for seed in VALIDATION_SEEDS for t in transitions(agent, seed, args.score_limit)
                      if t[0] >= 40]
         cells = []
