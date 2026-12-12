@@ -11,7 +11,9 @@ from .base import BaseAgent, Transition
 AGENTS = {
     "random": "src.agents.random_agent:RandomAgent",
     "heuristic": "src.agents.heuristic:HeuristicAgent",
+    "planner": "src.agents.planner:PlannerAgent",
     "linear_q": "src.agents.linear_q:LinearQAgent",
+    "dqn": "src.agents.dqn:DQNAgent",
 }
 
 

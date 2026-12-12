@@ -14,8 +14,12 @@ Output, in runs/<run name>/:
     config.json     every argument, git commit, package versions
     episodes.csv    one row per complete training episode
     evals.csv       one row per validation evaluation (learning curves)
-    checkpoints/    step_<n>/ for every evaluation, and final/
+    checkpoints/    step_<n>/ for every evaluation, final/, and best/
     summary.json    wall-clock time, steps per second, last evaluation
+
+best/ is the checkpoint with the highest mean score on the validation seeds (the
+later one if tied). Final results use it for every agent, because the greedy policy
+can change a lot between two evaluations; the test seeds are never used to choose it.
 
 Seeds: the training environment is seeded once with --seed, so its sequence of
 gaps is fixed by the seed; the agent's own random numbers also come from --seed.
@@ -27,6 +31,7 @@ import argparse
 import csv
 import json
 import platform
+import shutil
 import subprocess
 import sys
 import time
@@ -75,7 +80,7 @@ def parse_args(argv=None) -> argparse.Namespace:
 
     g = p.add_argument_group("evaluation during training")
     g.add_argument("--eval-every", type=int, default=10_000, help="environment steps")
-    g.add_argument("--eval-score-limit", type=int, default=50)
+    g.add_argument("--eval-score-limit", type=int, default=100)
 
     if known.agent:
         get_agent_class(known.agent).add_args(p.add_argument_group(f"{known.agent} agent"))
@@ -140,9 +145,10 @@ def main(argv=None) -> Path:
     eval_time = 0.0
     recent_scores: list[int] = []
     last_eval: dict = {}
+    best_eval: dict = {}
 
     def checkpoint_and_eval(step: int, episode: int, label: str) -> None:
-        nonlocal eval_time, last_eval
+        nonlocal eval_time, last_eval, best_eval
         t = time.perf_counter()
         ckpt = run_dir / "checkpoints" / label
         ckpt.mkdir(parents=True, exist_ok=True)
@@ -153,6 +159,9 @@ def main(argv=None) -> Path:
         ev_file.flush()
         ep_file.flush()
         last_eval = {"global_step": step, **summary}
+        if not best_eval or summary["mean_score"] >= best_eval["mean_score"]:
+            best_eval = last_eval
+            shutil.copytree(ckpt, run_dir / "checkpoints" / "best", dirs_exist_ok=True)
         eval_time += time.perf_counter() - t
         if not args.quiet:
             train_mean = sum(recent_scores[-100:]) / max(1, len(recent_scores[-100:]))
@@ -207,7 +216,7 @@ def main(argv=None) -> Path:
         "wall_time_s": round(total, 2), "train_time_s": round(train_time, 2),
         "eval_time_s": round(eval_time, 2),
         "train_steps_per_s": round(args.budget / train_time, 1) if train_time > 0 else None,
-        "last_validation": last_eval,
+        "last_validation": last_eval, "best_validation": best_eval,
     }, indent=1))
     if not args.quiet:
         print(f"[{name}] done: {episode} episodes in {total:.1f} s -> {run_dir}")

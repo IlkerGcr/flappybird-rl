@@ -29,7 +29,7 @@ def test_train_and_evaluate():
         for f in ("config.json", "episodes.csv", "evals.csv", "summary.json"):
             assert (run / f).exists(), f
         ckpts = sorted(p.name for p in (run / "checkpoints").iterdir())
-        assert ckpts == ["final", "step_0", "step_1000", "step_2000", "step_2500"], ckpts
+        assert ckpts == ["best", "final", "step_0", "step_1000", "step_2000", "step_2500"], ckpts
 
         with open(run / "episodes.csv") as fh:
             rows = list(csv.DictReader(fh))

@@ -4,6 +4,9 @@ Each action has its own weight vector. After a transition (s, a, r, s'):
     delta = r + gamma * (1 - terminated) * max_a' Q(s',a') - Q(s,a)
     w_a  <- w_a + alpha * delta * f(s)
 
+alpha is constant, or falls as alpha(t) = alpha * K / (K + t) after t steps, the schedule
+of lec08 (--alpha-decay K).
+
 Two feature sets are compared (E9), both scaled to about [-1, 1]:
     raw      the 12 observations
     derived  dx, dy, vy, dy^2, dx*vy, dy*vy, 1(dy > 0), dy2, next pipe visible
@@ -46,9 +49,11 @@ class LinearQAgent(BaseAgent):
     name = "linear_q"
 
     def __init__(self, feature_set: str, alpha: float, gamma: float,
-                 exploration: EpsilonGreedy):
+                 exploration: EpsilonGreedy, alpha_decay: float = 0):
         self.f, n = FEATURE_SETS[feature_set]
-        self.alpha = alpha
+        self.alpha0 = alpha
+        self.alpha_decay = alpha_decay
+        self.steps = 0
         self.gamma = gamma
         self.exploration = exploration
         self.w = np.zeros((2, n))
@@ -57,13 +62,21 @@ class LinearQAgent(BaseAgent):
     @staticmethod
     def add_args(parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--features", choices=sorted(FEATURE_SETS), default="derived")
-        parser.add_argument("--alpha", type=float, default=0.003, help="learning rate")
+        parser.add_argument("--alpha", type=float, default=0.01, help="learning rate")
+        parser.add_argument("--alpha-decay", type=float, default=100_000, metavar="K",
+                            help="alpha(t) = alpha * K / (K + t); 0 = constant alpha")
         EpsilonGreedy.add_args(parser)
 
     @classmethod
     def from_args(cls, args: argparse.Namespace, seed: int) -> "LinearQAgent":
         rng = np.random.default_rng(seed)
-        return cls(args.features, args.alpha, args.gamma, EpsilonGreedy.from_args(args, rng))
+        return cls(args.features, args.alpha, args.gamma, EpsilonGreedy.from_args(args, rng),
+                   args.alpha_decay)
+
+    @property
+    def alpha(self) -> float:
+        k = self.alpha_decay
+        return self.alpha0 * k / (k + self.steps) if k > 0 else self.alpha0
 
     def q_values(self, obs: np.ndarray) -> np.ndarray:
         return self.w @ self.f(obs)
@@ -84,14 +97,15 @@ class LinearQAgent(BaseAgent):
             target += self.gamma * self.q_values(t.next_obs).max()
         delta = target - self.w[t.action] @ f
         new = self.w[t.action] + self.alpha * delta * f
+        self.steps += 1
         if np.isfinite(new).all() and np.abs(new).max() < 1e100:
             self.w[t.action] = new
         else:
             self.diverged = True
 
     def stats(self) -> dict:
-        return {"epsilon": self.exploration.epsilon, "max_abs_w": float(np.abs(self.w).max()),
-                "diverged": int(self.diverged)}
+        return {"epsilon": self.exploration.epsilon, "alpha": self.alpha,
+                "max_abs_w": float(np.abs(self.w).max()), "diverged": int(self.diverged)}
 
     def save(self, path: str | Path) -> None:
         np.savez(Path(path, "agent.npz"), w=self.w, diverged=self.diverged)

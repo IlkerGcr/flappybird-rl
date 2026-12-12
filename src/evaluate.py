@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from src.agents import BaseAgent, get_agent_class
-from src.envs import DEATH_CAUSES, features, make_env
+from src.envs import DEATH_CAUSES, features, make_env, target_pipes
 
 VALIDATION_SEEDS = tuple(range(10_000, 10_020))
 TEST_SEEDS = tuple(range(20_000, 20_100))
@@ -39,13 +39,18 @@ def run_episode(env, agent: BaseAgent, seed: int) -> dict:
     obs, _ = env.reset(seed=seed)
     length, env_return = 0, 0.0
     terminated = truncated = False
+    target, _ = target_pipes(obs)
+    gap_tops = [int(target[1])]  # gap of every pipe the bird has faced, the last one included
     while not (terminated or truncated):
         obs, _, terminated, truncated, info = env.step(agent.act(obs, explore=False))
         length += 1
         env_return += info["env_reward"]
+        previous, (target, _) = target, target_pipes(obs)
+        if target[0] > previous[0]:  # pipes only move left, so this is the next pipe
+            gap_tops.append(int(target[1]))
     return {"seed": seed, "score": info["score"], "length": length,
             "env_return": env_return, "terminated": bool(terminated),
-            "truncated": bool(truncated), **death_info(obs, info, terminated)}
+            "truncated": bool(truncated), "gap_tops": gap_tops, **death_info(obs, info, terminated)}
 
 
 def death_info(obs, info, terminated: bool) -> dict:
@@ -116,9 +121,9 @@ def load_agent(run_dir: str | Path, checkpoint: str = "final") -> tuple[BaseAgen
 def main(argv=None) -> dict:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--run", required=True, help="training run directory, e.g. runs/random_s0")
-    p.add_argument("--checkpoint", default="final", help="'final' or e.g. step_50000")
+    p.add_argument("--checkpoint", default="best", help="'best' (on validation), 'final' or e.g. step_50000")
     p.add_argument("--split", choices=sorted(SPLITS), default="test")
-    p.add_argument("--score-limit", type=int, default=200)
+    p.add_argument("--score-limit", type=int, default=500)
     p.add_argument("--pipe-gap", type=int, default=100)
     p.add_argument("--out", default="results/eval")
     args = p.parse_args(argv)
@@ -132,7 +137,10 @@ def main(argv=None) -> dict:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"{config['run_name']}__{args.checkpoint}__{args.split}__gap{args.pipe_gap}.json"
-    path.write_text(json.dumps(result, indent=1))
+    # One episode per line: readable, and much smaller than a fully indented file.
+    rows = ",\n  ".join(json.dumps(e) for e in result.pop("episodes"))
+    path.write_text(json.dumps(result, indent=1)[:-2] + f',\n "episodes": [\n  {rows}\n ]\n}}\n')
+    result["episodes"] = episodes
     print(f"{config['run_name']} [{args.split}, gap {args.pipe_gap}]: "
           f"score {summary['mean_score']:.1f} +- {summary['std_score']:.1f} "
           f"(median {summary['median_score']:.0f}), cap rate {summary['cap_rate']:.2f}, "
