@@ -55,6 +55,8 @@ ABLATIONS = [
     # E9: features
     Config(LINEAR, "raw", ("--features", "raw"), "raw 12 observations"),
     Config(DQN, "raw", ("--inputs", "raw"), "raw 12 observations"),
+    # Follow-up of the failure analysis (E12): see exit time and next gap together
+    Config(LINEAR, "exit", ("--features", "derived_exit"), "dx × dy2 features"),
     # E3: epsilon schedule, E4: probability of a flap on exploring steps
     Config(LINEAR, "eps0.1", CONSTANT_EPS, "constant ε = 0.1"),
     Config(DQN, "eps0.1", CONSTANT_EPS, "constant ε = 0.1"),
@@ -89,7 +91,7 @@ ABLATIONS = [
 
 # (experiment, what changes, configurations compared; the reference comes first)
 ABLATION_GROUPS = [
-    ("E9", "Features", ("linear_q", "linear_q_raw")),
+    ("E9", "Features", ("linear_q", "linear_q_raw", "linear_q_exit")),
     ("E3", "ε schedule", ("linear_q", "linear_q_eps0.1")),
     ("E4", "Exploring flaps", ("linear_q", "linear_q_pflap0.5")),
     ("E5", "Learning rate", ("linear_q", "linear_q_constalpha", "linear_q_constalpha0.1")),

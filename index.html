@@ -36,8 +36,8 @@ figure{margin:0}figcaption{margin-top:10px;max-width:70ch}
 .panel{background:#fff;border-radius:8px;padding:18px}
 label{font-weight:600;display:block;margin:14px 0 2px}input[type=range]{width:100%;height:44px;accent-color:var(--red)}
 #verdict{font-weight:600;min-height:3.2em;margin:0}
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px}
-.facts strong{display:block;font:700 34px/1.1 "Pixelify Sans",Archivo,sans-serif;margin-bottom:6px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:28px}
+.facts strong{display:block;font:600 34px/1.1 Archivo,system-ui,sans-serif;margin-bottom:6px}
 .facts p{margin:0}
 #sim{width:100%}
 footer{background:var(--ink);color:#fff}footer a{color:#9fe3ea}
@@ -103,7 +103,7 @@ footer{background:var(--ink);color:#fff}footer a{color:#9fe3ea}
 <section class="band" style="background:#e9f6f7"><div class="in">
   <h2>What made the difference</h2>
   <div class="facts">
-    <div><strong>298 → 4</strong><p>pipes when DQN gets the 12 raw observations instead of five features such as the distance to the gap. Nothing else mattered this much.</p></div>
+    <div><strong>298 → 4</strong><p>pipes when DQN gets the 12 raw observations instead of five features such as the distance to the gap. This was the largest effect of all.</p></div>
     <div><strong>298 → 81</strong><p>pipes without the target network. Two of five training runs learned almost nothing.</p></div>
     <div><strong>122 → 10</strong><p>pipes for linear Q-learning when random actions flap half of the time. The bird then climbs to the ceiling and hardly ever sees a second pipe.</p></div>
     <div><strong>298 → 425</strong><p>pipes for DQN with a reward for moving towards the gap. The same reward made linear Q-learning worse (122 → 47).</p></div>

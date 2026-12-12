@@ -183,6 +183,29 @@ def learning_curves(r: Results, agents) -> None:
     save(fig, r.root, "learning_curves")
 
 
+def schedules(r: Results, agents) -> None:
+    """How exploration and the learning rate change during training."""
+    names = {"linear_q": ("alpha", "alpha_decay"), "dqn": ("lr", "lr_decay")}
+    fig, axes = plt.subplots(1, 2, figsize=(9, 2.9), layout="constrained")
+    for agent in agents:
+        args = r.runs[agent, r.seeds(agent)[0]]["config"]["args"]
+        t = np.linspace(0, args["budget"], 301)
+        if "eps_decay_frac" in args:
+            progress = np.minimum(t / (args["eps_decay_frac"] * args["budget"]), 1)
+            axes[0].plot(t, args["eps_start"] + (args["eps_end"] - args["eps_start"]) * progress,
+                         color=COLORS[agent], label=LABELS[agent])
+        if agent in names:
+            k = args[names[agent][1]]
+            axes[1].plot(t, 100 * k / (k + t) if k else 0 * t + 100, color=COLORS[agent])
+    axes[0].set_title("Exploration: ε")
+    axes[0].legend(loc="upper right")
+    axes[1].set_title("Learning rate, % of its first value")
+    axes[1].set_ylim(0, 105)
+    for ax in axes:
+        steps_axis(ax, t)
+    save(fig, r.root, "schedules")
+
+
 def regret(r: Results, agents) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(9, 3.5), layout="constrained")
     for ax, name, title in ((axes[0], "deaths", "Deaths during training"),
@@ -470,6 +493,7 @@ def main(argv=None) -> None:
     if not learners:
         raise SystemExit(f"no results of learning agents in {args.results}")
     learning_curves(r, learners)
+    schedules(r, learners)
     regret(r, [a for a in agents if a != "planner"])
     ablations(r)
     ablation_curves(r, "dqn", ("dqn", "dqn_notarget", "dqn_buffer1k"), "dqn_stability")

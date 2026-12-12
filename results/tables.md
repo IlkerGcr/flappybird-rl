@@ -22,6 +22,7 @@ Each row changes one thing compared with the reference configuration of the same
 |---|---|---|---|---|---|---|---|
 |  | Linear Q-learning | **reference** | 121.9 ± 28.6 | – | – | 5 of 5 | 80K |
 | E9 | Linear Q-learning | raw 12 observations | 0.0 ± 0.0 | -121.9 ± 28.6 | 5 of 5 | 0 of 5 | – |
+| E9 | Linear Q-learning | dx × dy2 features | 116.8 ± 39.5 | -5.1 ± 44.2 | 2 of 5 | 5 of 5 | 70K |
 | E3 | Linear Q-learning | constant ε = 0.1 | 74.2 ± 11.8 | -47.6 ± 35.4 | 5 of 5 | 5 of 5 | 20K |
 | E4 | Linear Q-learning | p_flap = 0.5 | 9.7 ± 6.1 | -112.1 ± 28.8 | 5 of 5 | 1 of 5 | 90K |
 | E5 | Linear Q-learning | constant α = 0.01 | 93.1 ± 38.4 | -28.8 ± 46.3 | 4 of 5 | 5 of 5 | 70K |

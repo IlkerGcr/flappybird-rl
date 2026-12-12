@@ -185,7 +185,7 @@ reward the agent was trained with.
 | Extra term | – | – | $F = \gamma \Phi(s') - \Phi(s)$ |
 
 These values overwrite each other, they are not added. If the bird dies on the frame in which it passes a
-pipe, it gets −1, not 0.
+pipe, it gets −1, not −1 + 1 = 0.
 
 - **Sparse** removes the reward for staying alive. It tests whether that reward is a useful hint
   (there are about 38 frames between two pipes) or only noise.
@@ -204,7 +204,12 @@ best known one.
 
 - **Over time.** $\varepsilon$ falls linearly from 1 to 0.01, then stays there. The fall takes the first
   50% of the training steps for linear Q-learning and 30% for DQN. At first the agent explores almost all
-  the time, at the end it mostly uses what it has learned. E3 compares this with a constant $\varepsilon = 0.1$.
+  the time, at the end it mostly uses what it has learned. The learning rate falls as well, so early mistakes
+  are corrected quickly and late updates are small. E3 compares this with a constant $\varepsilon = 0.1$.
+
+<p align="center"><img src="results/figures/schedules.png" width="760"
+alt="Exploration rate and learning rate during training"></p>
+
 - **What a random action is.** This matters in Flappy Bird. Fair coin flips make the bird flap every second
   frame. It climbs to the ceiling and dies at the first pipe: our random agent does this in every
   episode, so it never sees the second pipe. Our exploring steps therefore flap with probability
@@ -264,6 +269,7 @@ panels have different scales.*
 |---|---|---|---|---|---|---|---|
 |  | Linear Q-learning | **reference** | 121.9 ± 28.6 | – | – | 5 of 5 | 80K |
 | E9 | Linear Q-learning | raw 12 observations | 0.0 ± 0.0 | -121.9 ± 28.6 | 5 of 5 | 0 of 5 | – |
+| E9 | Linear Q-learning | dx × dy2 features | 116.8 ± 39.5 | -5.1 ± 44.2 | 2 of 5 | 5 of 5 | 70K |
 | E3 | Linear Q-learning | constant ε = 0.1 | 74.2 ± 11.8 | -47.6 ± 35.4 | 5 of 5 | 5 of 5 | 20K |
 | E4 | Linear Q-learning | p_flap = 0.5 | 9.7 ± 6.1 | -112.1 ± 28.8 | 5 of 5 | 1 of 5 | 90K |
 | E5 | Linear Q-learning | constant α = 0.01 | 93.1 ± 38.4 | -28.8 ± 46.3 | 4 of 5 | 5 of 5 | 70K |
@@ -311,6 +317,9 @@ $-\Phi(s)$ to the Q-values, which has the shape of $|dy|$, and $|dy|$ is not one
 this explanation afterwards by adding $|dy|$ as a feature: it changes nothing without shaping (123), but with shaping it recovers a part of the loss (47 → 80 with
 $w = 10$, 22 → 54 with $w = 30$). So this is one reason, but not the only one. The sparse reward makes no reliable difference: passing
 pipes and not dying are enough to learn from.
+
+What does shaping fix in DQN? Exactly the main weakness: at gaps that are at least 40 px lower, the death rate falls from 1.6 % to 0.4 %
+(see [section 7](#7-failure-analysis)). It does not make learning stable: the last checkpoint still scores far below the best one (68 pipes).
 
 **Discount (E8).** We expected $\gamma = 0.9$ to fail, because its horizon of 10 frames is shorter than one pipe. It did not: the
 averages are lower (linear 88 instead of 122, DQN 271 instead of 298), but not with every seed, and the difference is within the variation
@@ -388,7 +397,7 @@ alt="Pipes passed for gaps between 110 and 80 pixels"></p>
 
 The agents were trained with 100 px gaps only. Wider gaps are no problem. With narrower gaps they get worse quickly, and at 85 px the simple
 heuristic (25 pipes) beats both DQN (15) and linear Q-learning (14). The planner still passes 500 pipes at 90 px and 168 at 85 px, so narrow gaps are
-playable. The learned policies have simply fitted themselves to the safety margins of a 100 px gap.
+playable. The learned policies seem to have fitted themselves to the safety margins of a 100 px gap.
 
 ## 7. Failure analysis
 
@@ -425,17 +434,22 @@ alt="The heuristic and linear Q-learning hit the upper pipe before a lower gap">
 
 *The last 6 seconds of two games: both birds hit the upper pipe in front of a lower gap.*
 
+**Can we fix it with a better feature?** "Shortly before the exit" (`dx`) and "much lower" (`dy2`) only matter *together*, and our linear features contain no
+product of the two. We therefore added $dx \cdot dy_2$ and $\mathbb{1}(dx < 0) \cdot dy_2$ and trained 5 new runs. It did **not** help: 117 ± 40 pipes instead of 122 ± 29, and
+the death rate at these low gaps stayed the same (5.1 % instead of 4.9 %). So the missing product is not what holds linear Q-learning back. Together with the
+learning curves this points to the unstable learning itself: the right timing is found and lost again.
+
 ## 8. Videos
 
 All panels of a clip show the same pipes, without exploration. We show training seed 1, the run with the **median** test score of both
 methods, not the best one. The `.mp4` files are in [`videos/`](videos).
 
-**DQN** after 10K steps (1 pipe), after 20K steps (14 pipes) and the best checkpoint (70K steps, still flying at the end of the clip):
+**DQN** after 10K steps (1 pipe), after 20K steps (14 pipes) and the best checkpoint, our final agent (70K steps, still flying at the end of the clip):
 
 <p align="center"><img src="videos/dqn_stages.gif" width="520"
 alt="DQN at three stages of training"></p>
 
-**Linear Q-learning** after 10K steps (1 pipe), after 50K steps (11 pipes) and the best checkpoint (210K steps, still flying at the end of the
+**Linear Q-learning** after 10K steps (1 pipe), after 50K steps (11 pipes) and the best checkpoint, our final agent (210K steps, still flying at the end of the
 clip):
 
 <p align="center"><img src="videos/linear_q_stages.gif" width="520"
@@ -505,7 +519,8 @@ python -m tests.test_agents          # update rules, exploration, planner, repro
 2. With the same features, the neural network is better than the linear function: it learns faster and kills the bird 3 times less often per pipe.
 3. Small, game-specific decisions matter. Letting the exploring bird flap with probability 0.1 instead of 0.5 decided whether linear Q-learning passes 122 pipes or 10.
 4. A change that is safe in theory is not always safe in practice: potential-based shaping gave our best DQN and broke linear Q-learning.
-5. Knowing the physics is still unbeatable here: a simple search never dies.
+5. Knowing the physics is still unbeatable here: with the normal gap a simple search never dies.
+6. Finding the cause of a failure is not the same as fixing it. We know which flap kills the bird, but the obvious feature for it did not help.
 
 **Limitations**
 
@@ -516,8 +531,8 @@ python -m tests.test_agents          # update rules, exploration, planner, repro
 - **The features contain our knowledge of the game** (target pipe, distance to the gap). An agent that plays from pixels or raw observations would need far more training.
 - **The policies are specialised.** They were trained on one gap size and fail on narrower ones.
 
-**What we would try next:** shaping together with a longer training, several gap sizes during training, and a feature for the time left until the
-exit of the pipe, because that is where the remaining deaths come from.
+**What we would try next:** make learning more stable first, for example by averaging the weights of several checkpoints, then train DQN with shaping for longer and
+with several gap sizes.
 
 ## References
 

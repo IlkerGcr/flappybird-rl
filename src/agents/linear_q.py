@@ -12,6 +12,10 @@ Two feature sets are compared (E9), both scaled to about [-1, 1]:
     derived      dx, dy, vy, dy^2, dx*vy, dy*vy, 1(dy > 0), dy2, next pipe visible
 A third one tests why reward shaping hurts linear Q-learning (E7):
     derived_abs  derived and |dy|, the shape of the shaping potential
+A fourth one follows from the failure analysis (E12): the bird dies when it flaps shortly
+before it leaves a pipe and the next gap is much lower. "Shortly before the exit" (dx) and
+"much lower" (dy2) only matter together, so they need a product:
+    derived_exit derived, dx*dy2 and 1(dx < 0)*dy2
 All of them also get a constant feature (bias).
 
 Linear Q-learning has no convergence guarantee and can diverge. If a weight stops
@@ -49,8 +53,15 @@ def derived_abs_features(obs: np.ndarray) -> np.ndarray:
     return np.append(f, abs(f[2]))  # f[2] is the scaled dy
 
 
+def derived_exit_features(obs: np.ndarray) -> np.ndarray:
+    f = derived_features(obs)
+    dx, dy2 = f[1], f[8]
+    return np.append(f, [dx * dy2, float(dx < 0) * dy2])
+
+
 FEATURE_SETS = {"raw": (raw_features, 13), "derived": (derived_features, 10),
-                "derived_abs": (derived_abs_features, 11)}
+                "derived_abs": (derived_abs_features, 11),
+                "derived_exit": (derived_exit_features, 12)}
 
 
 class LinearQAgent(BaseAgent):
