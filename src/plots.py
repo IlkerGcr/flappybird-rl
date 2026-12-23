@@ -175,17 +175,15 @@ def learning_curves(r: Results, agents) -> None:
     level = heuristic_level(r)
     for agent in agents:
         steps, v = r.curve(agent, "validation", "mean_score")
-        m, s = v.mean(0), v.std(0, ddof=1) if len(v) > 1 else 0 * v[0]
-        axes[0].fill_between(steps, np.maximum(m - s, 0), m + s, color=COLORS[agent], alpha=0.12, lw=0)
-        axes[0].plot(steps, m, color=COLORS[agent], label=LABELS[agent])
-    axes[0].set_title("Mean ± std over 5 seeds")
+        axes[0].plot(steps, v.mean(0), color=COLORS[agent], label=LABELS[agent])
+    axes[0].set_title("Mean over 5 seeds")
     axes[0].set_ylabel("pipes passed, validation seeds (limit 100)")
     axes[0].legend(loc="upper left")
     for ax, agent in zip(axes[1:], agents):
         steps, v = r.curve(agent, "validation", "mean_score")
         for run in v:
             ax.plot(steps, run, color=COLORS[agent], lw=1.1, alpha=0.75)
-        ax.set_title(f"{LABELS[agent]}, each seed")
+        ax.set_title(LABELS[agent])
     for ax in axes:
         steps_axis(ax, steps)
         if level is not None:
@@ -289,9 +287,8 @@ def generalisation(r: Results, agents) -> None:
     for agent in agents:
         gaps = [g for g in sorted(TEST_GAPS) if len(r.metric(agent, score, gap=g))]
         v = [r.metric(agent, score, gap=g) for g in gaps]
-        m, s = np.array([x.mean() for x in v]), np.array([std(x) for x in v])
+        m = np.array([x.mean() for x in v])
         learner = agent in LEARNING
-        ax.fill_between(gaps, np.maximum(m - s, 0), m + s, color=COLORS[agent], alpha=0.12, lw=0)
         ax.plot(gaps, m, "-o" if learner else "--o", color=COLORS[agent], ms=6, mec=SURFACE,
                 mew=1.2, label=LABELS[agent])
     ax.axvline(100, color=GRID, lw=6, zorder=0.5)
@@ -366,39 +363,36 @@ def synthetic_obs(dx: float, dy: float, vy: float, dy2: float | None = 0.0) -> n
     return np.array([v for p in pipes for v in p] + [centre + dy - PLAYER_HEIGHT / 2, vy, rotation])
 
 
-def decision_maps(r: Results, agents, dx: float = -30.0) -> None:
-    """Where in (dy, vy) each agent flaps, for a next gap that is higher, equal or lower.
+def flap_heights(r: Results, agents, dx: float = -30.0, vy: float = 9.0) -> None:
+    """How far below the gap centre each agent flaps, for a next gap that is higher, equal or lower.
 
-    dx = -30: the bird is inside the gap and leaves the pipe in 6 frames, the moment when
-    it has to prepare for the next gap. Only |dy| <= 38 px is possible without a collision.
+    dx = -30: the bird is inside the gap and leaves the pipe in 6 frames, the moment when it
+    has to prepare for the next gap. It falls at vy px per frame. We lower the bird pixel by
+    pixel from the gap centre and note the first height at which the greedy agent flaps
+    (at most 38 px, below that it hits the lower pipe).
     """
     agents = [a for a in agents if a not in ("random", "planner")]
-    dys, vys = np.arange(-38, 39, 2), np.arange(VY_MIN, VY_MAX + 1)
-    cases = ((-60, "next gap 60 px higher"), (0, "next gap at the same height"),
-             (60, "next gap 60 px lower"))
-    fig, axes = plt.subplots(len(agents), 3, figsize=(9.6, 2.1 * len(agents) + 0.7), sharex=True,
-                             sharey=True, squeeze=False, layout="constrained")
-    for i, (row, agent) in enumerate(zip(axes, agents)):
+    cases = ((-60, "60 px higher", "#b9d5f6"), (0, "same height", "#6ba6ea"), (60, "60 px lower", "#0e3d7e"))
+    fig, ax = plt.subplots(figsize=(8.2, 3.8), layout="constrained")
+    for i, agent in enumerate(agents):
         models = [r.root / "models" / r.configs[agent].run_name(s) for s in r.seeds(agent)]
         loaded = [load_agent(m, "best")[0] for m in models if m.exists()]
-        for ax, (dy2, title) in zip(row, cases):
-            flap = np.mean([[[ag.act(synthetic_obs(dx, dy, vy, dy2), explore=False) for vy in vys]
-                             for dy in dys] for ag in loaded], axis=0)
-            mesh = ax.pcolormesh(vys, dys, flap, vmin=0, vmax=1, shading="nearest",
-                                 cmap=matplotlib.colors.LinearSegmentedColormap.from_list(
-                                     "b", ["#f4f6f9", "#84b9f3", "#257de0", "#0e3d7e"]))
-            ax.grid(visible=False)
-            ax.axhline(0, color=QUIET, lw=0.8)
-            if i == 0:
-                ax.set_title(title, fontsize=10)
-            if i == len(agents) - 1:
-                ax.set_xlabel("velocity (px/frame, + = falling)")
-        row[0].set_ylabel(f"{LABELS[agent]}\ndy (px)")
-    axes[0, 0].set_ylim(39, -39)  # screen coordinates: below the gap centre is at the bottom
-    bar = fig.colorbar(mesh, ax=axes, shrink=0.6, pad=0.01)
-    bar.set_label("share of the trained seeds that flap")
-    bar.outline.set_visible(False)
-    save(fig, r.root, "decision_maps")
+        for j, (dy2, label, color) in enumerate(cases):
+            first = [next((dy for dy in range(39)
+                           if ag.act(synthetic_obs(dx, dy, vy, dy2), explore=False)), np.nan)
+                     for ag in loaded]
+            x = i + (j - 1) * 0.26
+            ax.bar(x, np.nanmean(first), width=0.24, color=color, label=label if i == 0 else None)
+            ax.annotate(f"{np.nanmean(first):.0f}", (x, np.nanmean(first)), xytext=(0, -4),
+                        textcoords="offset points", ha="center", va="top", fontsize=9,
+                        color=SURFACE if j == 2 else INK)
+    ax.set_xticks(range(len(agents)), [LABELS[a] for a in agents])
+    ax.tick_params(axis="x", labelcolor=INK)
+    ax.grid(visible=False, axis="x")
+    ax.set_ylim(0, 30)
+    ax.set_ylabel("px below the gap centre when it flaps")
+    ax.legend(title="The next gap is", loc="upper left", ncols=3, alignment="left")
+    save(fig, r.root, "flap_heights")
 
 
 # --------------------------------------------------------------------------- #
@@ -535,7 +529,7 @@ def main(argv=None) -> None:
     ablation_curves(r, "dqn", ("dqn", "dqn_notarget", "dqn_buffer1k"), "dqn_stability")
     generalisation(r, [a for a in agents if a != "random"])
     failures(r, agents)
-    decision_maps(r, agents)
+    flap_heights(r, agents)
     tables = {"main": main_table(r, agents),  # first: index.html reads it
               "more": more_table(r, agents), "ablations": ablation_table(r),
               "gaps": gap_table(r, agents), "failures": failure_table(r, agents)}
