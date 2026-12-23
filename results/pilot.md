@@ -2,6 +2,34 @@
 
 Written by `python -m src.pilot`. Validation seeds, score limit 100, 300,000 steps, mean over training seeds 100–102. K = 0: constant learning rate.
 
+## tabular_q
+
+| Setting | Best validation score | Mean of the last 10 evaluations |
+|---|---|---|
+| alpha=0.1 | 2.0 | 1.3 |
+| alpha=0.3 | 17.3 | 17.1 |
+| alpha=0.5 | 28.5 | 24.6 |
+| alpha=K/(K+N), K=1 | 1.1 | 1.0 |
+| alpha=K/(K+N), K=10 | 17.6 | 16.2 |
+| **alpha=K/(K+N), K=100** (chosen) | 38.6 | 34.2 |
+| alpha=K/(K+N), K=10, bonus k=0.1 | 20.7 | 17.2 |
+| alpha=K/(K+N), K=10, bonus k=1 | 18.9 | 17.2 |
+| alpha=0.3, eps-decay-frac=0.2 | 2.9 | 2.8 |
+
+## model_based
+
+| Setting | Best validation score | Mean of the last 10 evaluations |
+|---|---|---|
+| eps falls over 10%, eps_end=0.0 | 4.1 | 2.8 |
+| eps falls over 10%, eps_end=0.01 | 5.8 | 3.7 |
+| eps falls over 10%, eps_end=0.05 | 24.7 | 16.6 |
+| eps falls over 30%, eps_end=0.0 | 15.2 | 10.5 |
+| eps falls over 30%, eps_end=0.01 | 40.4 | 30.9 |
+| **eps falls over 30%, eps_end=0.05** (chosen) | 61.3 | 48.9 |
+| eps falls over 50%, eps_end=0.0 | 48.3 | 31.6 |
+| eps falls over 50%, eps_end=0.01 | 57.1 | 36.3 |
+| eps falls over 50%, eps_end=0.05 | 48.2 | 38.5 |
+
 ## linear_q
 
 | Setting | Best validation score | Mean of the last 10 evaluations |

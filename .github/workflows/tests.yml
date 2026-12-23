@@ -18,3 +18,4 @@ jobs:
       - run: python -m tests.test_ground_truth
       - run: python -m tests.test_pipeline
       - run: python -m tests.test_agents
+      - run: python -m tests.test_tabular

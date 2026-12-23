@@ -34,8 +34,26 @@ def dqn(lr, k, *extra):
     return name, ["--lr", str(lr), "--lr-decay", str(k), *map(str, extra)]
 
 
+def tabular(alpha, k=0, bonus=0, *extra):
+    name = f"alpha={alpha}" if not k else f"alpha=K/(K+N), K={k}"
+    name += f", bonus k={bonus}" if bonus else ""
+    name += "".join(f", {a.strip('-')}={b}" for a, b in zip(extra[::2], extra[1::2]))
+    return name, ["--alpha", str(alpha), "--alpha-count", str(k), "--bonus", str(bonus),
+                  *map(str, extra)]
+
+
+def model(decay, eps_end):
+    # no learning rate: the model is an average of counts. Tuned: the exploration schedule.
+    return (f"eps falls over {decay:.0%}, eps_end={eps_end}",
+            ["--eps-decay-frac", str(decay), "--eps-end", str(eps_end)])
+
+
 # K = 0 means a constant learning rate.
 GRID = {
+    "tabular_q": [tabular(0.1), tabular(0.3), tabular(0.5), tabular(0.1, 1), tabular(0.1, 10),
+                  tabular(0.1, 100), tabular(0.1, 10, 0.1), tabular(0.1, 10, 1),
+                  tabular(0.3, 0, 0, "--eps-decay-frac", 0.2)],
+    "model_based": [model(d, e) for d in (0.1, 0.3, 0.5) for e in (0.0, 0.01, 0.05)],
     "linear_q": [linear(0.001, 0), linear(0.003, 0), linear(0.01, 0), linear(0.03, 0),
                  linear(0.003, 100_000), linear(0.01, 30_000), linear(0.01, 100_000),
                  linear(0.03, 10_000), linear(0.03, 30_000)],
@@ -49,19 +67,30 @@ def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--jobs", type=int, default=os.cpu_count() // 2 or 1)
     p.add_argument("--out", type=Path, default=Path("runs/pilot"))
+    p.add_argument("--agents", nargs="*", default=list(GRID), choices=list(GRID),
+                   help="tune only these; the other sections of results/pilot.md are kept")
     args = p.parse_args(argv)
+    grid = {a: GRID[a] for a in args.agents}
 
     jobs = [["--agent", agent, "--tag", f"p{i}", "--seed", str(seed), "--budget", str(BUDGET),
              "--out", str(args.out), "--overwrite", "--quiet", *extra]
-            for agent, grid in GRID.items() for i, (_, extra) in enumerate(grid) for seed in SEEDS
+            for agent, settings in grid.items() for i, (_, extra) in enumerate(settings) for seed in SEEDS
             if not (args.out / f"{agent}_p{i}_s{seed}" / "summary.json").exists()]
     run_jobs(train_job, jobs, args.jobs, "pilot")
 
     lines = ["# Pilot", "", "Written by `python -m src.pilot`. Validation seeds, score limit 100, "
              f"{BUDGET:,} steps, mean over training seeds 100–102. K = 0: constant learning rate.", ""]
-    for agent, grid in GRID.items():
+    old = {}
+    if Path("results/pilot.md").exists():  # keep the sections of agents not tuned now
+        for part in Path("results/pilot.md").read_text(encoding="utf8").split("\n## ")[1:]:
+            old[part.split("\n", 1)[0].strip()] = "## " + part.rstrip("\n")
+    for agent in GRID:
+        if agent not in grid:
+            if agent in old:
+                lines += [old[agent], ""]
+            continue
         rows = []
-        for i, (name, _) in enumerate(grid):
+        for i, (name, _) in enumerate(grid[agent]):
             curves = []
             for seed in SEEDS:
                 with open(args.out / f"{agent}_p{i}_s{seed}" / "evals.csv") as fh:
