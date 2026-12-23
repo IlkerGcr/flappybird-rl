@@ -27,9 +27,10 @@ class EpsilonGreedy:
         self.steps = 0
 
     @staticmethod
-    def add_args(parser: argparse.ArgumentParser, eps_decay_frac: float = 0.5) -> None:
+    def add_args(parser: argparse.ArgumentParser, eps_decay_frac: float = 0.5,
+                 eps_end: float = 0.01) -> None:
         parser.add_argument("--eps-start", type=float, default=1.0)
-        parser.add_argument("--eps-end", type=float, default=0.01)
+        parser.add_argument("--eps-end", type=float, default=eps_end)
         parser.add_argument("--eps-decay-frac", type=float, default=eps_decay_frac,
                             help="fraction of the budget over which epsilon falls")
         parser.add_argument("--p-flap", type=float, default=0.1,

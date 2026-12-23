@@ -50,8 +50,27 @@ MAIN = [
 ]
 
 LINEAR, DQN = "linear_q", "dqn"
+TABQ, MB = "tabular_q", "model_based"
 CONSTANT_EPS = ("--eps-start", "0.1", "--eps-end", "0.1")
+LONG = 3_000_000  # E2: how much experience do the tabular methods need?
+LONG_EVAL = ("--eval-every", "100000")  # the same 30 evaluations as a 300K run
 ABLATIONS = [
+    # E2: model-based against model-free with the same boxes, at 300K and at 3M steps
+    Config(TABQ, "long", LONG_EVAL, "3M steps", budget=LONG),
+    Config(MB, "long", LONG_EVAL, "3M steps", budget=LONG),
+    # E6: discretisation
+    Config(TABQ, "uneven", ("--bins", "uneven"), "uneven bins"),
+    Config(TABQ, "fine", ("--bins", "fine"), "fine bins"),
+    Config(MB, "uneven", ("--bins", "uneven"), "uneven bins"),
+    Config(MB, "fine", ("--bins", "fine"), "fine bins"),
+    Config(MB, "adaptive", ("--adaptive",), "adaptive boxes"),
+    Config(MB, "adaptive_uneven", ("--adaptive", "--bins", "uneven"), "uneven bins, adaptive boxes"),
+    Config(MB, "uneven_long", ("--bins", "uneven", *LONG_EVAL), "uneven bins, 3M steps", budget=LONG),
+    # Follow-up of the failure analysis: the next gap as a 4th number, in the exit zone only
+    Config(MB, "uneven_dy2exit", ("--bins", "uneven", "--dy2", "exit"), "uneven bins, dy2 at the exit"),
+    # E3 / E5 for tabular Q-learning: exploration function, fixed learning rate
+    Config(TABQ, "bonus", ("--bonus", "1"), "exploration function, k = 1"),
+    Config(TABQ, "constalpha", ("--alpha-count", "0", "--alpha", "0.5"), "constant α = 0.5"),
     # E9: features
     Config(LINEAR, "raw", ("--features", "raw"), "raw 12 observations"),
     Config(DQN, "raw", ("--inputs", "raw"), "raw 12 observations"),
@@ -94,6 +113,15 @@ ABLATIONS = [
 
 # (experiment, what changes, configurations compared; the reference comes first)
 ABLATION_GROUPS = [
+    ("E2", "Model-free, same boxes", ("model_based", "tabular_q")),
+    ("E2", "Budget", ("model_based", "model_based_long")),
+    ("E6", "Discretisation", ("model_based", "model_based_uneven", "model_based_fine",
+                              "model_based_adaptive", "model_based_adaptive_uneven",
+                              "model_based_uneven_long", "model_based_uneven_dy2exit")),
+    ("E2", "Budget", ("tabular_q", "tabular_q_long")),
+    ("E6", "Discretisation", ("tabular_q", "tabular_q_uneven", "tabular_q_fine")),
+    ("E3", "Exploration", ("tabular_q", "tabular_q_bonus")),
+    ("E5", "Learning rate", ("tabular_q", "tabular_q_constalpha")),
     ("E9", "Features", ("linear_q", "linear_q_raw", "linear_q_exit")),
     ("E3", "ε schedule", ("linear_q", "linear_q_eps0.1")),
     ("E4", "Exploring flaps", ("linear_q", "linear_q_pflap0.5")),

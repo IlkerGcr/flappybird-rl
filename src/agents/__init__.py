@@ -12,6 +12,8 @@ AGENTS = {
     "random": "src.agents.random_agent:RandomAgent",
     "heuristic": "src.agents.heuristic:HeuristicAgent",
     "planner": "src.agents.planner:PlannerAgent",
+    "model_based": "src.agents.model_based:ModelBasedAgent",
+    "tabular_q": "src.agents.tabular_q:TabularQAgent",
     "linear_q": "src.agents.linear_q:LinearQAgent",
     "dqn": "src.agents.dqn:DQNAgent",
 }

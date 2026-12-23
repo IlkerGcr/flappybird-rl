@@ -445,7 +445,7 @@ def more_table(r: Results, agents) -> list[str]:
 
 
 def ablation_table(r: Results) -> list[str]:
-    out = ["", "## Ablations (E3–E5, E7–E10)", "",
+    out = ["", "## Ablations (E2–E10)", "",
            "Each row changes one thing compared with the reference configuration of the same agent. "
            "Difference = paired by training seed, with its 95 % confidence interval; bold if 0 is outside.", "",
            f"| | Agent | What changes | Pipes passed (test) | Difference [95 % CI] | Seeds worse | "
