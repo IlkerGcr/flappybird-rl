@@ -2,7 +2,7 @@
 
 **CMP4501 Introduction to Artificial Intelligence and Expert Systems · Fall 2026**
 
-  Hüseyin İlker Göçer (2364087) · Mehmet Taha Doğan (2200299) · İbrahim Umut Üstündağ
+  Hüseyin İlker Göçer (2364087) · Mehmet Taha Doğan (2200299) · İbrahim Umut Üstündağ (2367093)
 
 In this project we compare reinforcement learning methods from the course on [`FlappyBird-v0`](https://github.com/markub3327/flappy-bird-gymnasium).
 We trained model-based RL, tabular Q-learning, approximate (linear) Q-learning and DQN, and measured them against a random agent and a heuristic that we wrote by hand.
